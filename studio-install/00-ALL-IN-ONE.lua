@@ -105,18 +105,38 @@ Config.GemChance = 0.06 -- chance a dig also finds 1-3 gems
 Config.JackpotChance = 0.02 -- "Treasure Chest!" pays 10x
 
 ----------------------------------------------------------------------
--- SHOVEL UPGRADES (gold sink)
+-- SHOVELS: the Shovel tool must be equipped to dig. Buy better shovels with
+-- gold; each one digs more treasure per swing and swings faster. Shovels are
+-- kept through rebirth.
+----------------------------------------------------------------------
+Config.Shovels = {
+	{ Name = "Wooden Shovel", Cost = 0, Power = 1, Speed = 1.0, Color = Color3.fromRGB(150, 105, 60), Material = Enum.Material.Wood },
+	{ Name = "Stone Shovel", Cost = 400, Power = 1.6, Speed = 0.95, Color = Color3.fromRGB(130, 130, 135), Material = Enum.Material.Slate },
+	{ Name = "Iron Shovel", Cost = 5_000, Power = 2.5, Speed = 0.9, Color = Color3.fromRGB(175, 180, 190), Material = Enum.Material.Metal },
+	{ Name = "Golden Shovel", Cost = 60_000, Power = 4, Speed = 0.85, Color = Color3.fromRGB(255, 200, 50), Material = Enum.Material.Foil },
+	{ Name = "Pirate Spade", Cost = 800_000, Power = 6.5, Speed = 0.8, Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal },
+	{ Name = "Coral Shovel", Cost = 12_000_000, Power = 10, Speed = 0.76, Color = Color3.fromRGB(255, 120, 140), Material = Enum.Material.SmoothPlastic },
+	{ Name = "Volcanic Shovel", Cost = 200_000_000, Power = 17, Speed = 0.72, Color = Color3.fromRGB(255, 90, 20), Material = Enum.Material.Neon },
+	{ Name = "Frost Shovel", Cost = 4_000_000_000, Power = 28, Speed = 0.68, Color = Color3.fromRGB(170, 230, 255), Material = Enum.Material.Ice },
+	{ Name = "Ghost Shovel", Cost = 100_000_000_000, Power = 48, Speed = 0.64, Color = Color3.fromRGB(100, 255, 220), Material = Enum.Material.ForceField },
+	{ Name = "Kraken Shovel", Cost = 3_000_000_000_000, Power = 85, Speed = 0.6, Color = Color3.fromRGB(150, 40, 180), Material = Enum.Material.Neon },
+	{ Name = "Celestial Shovel", Cost = 100_000_000_000_000, Power = 160, Speed = 0.55, Color = Color3.fromRGB(255, 255, 200), Material = Enum.Material.Neon },
+}
+Config.ShovelDigRange = 14 -- studs from a dig spot when you swing
+
+----------------------------------------------------------------------
+-- SHOVEL ENCHANTS (gold sink, stack on top of any shovel; reset on rebirth)
 ----------------------------------------------------------------------
 Config.Upgrades = {
 	ShovelPower = {
-		Display = "Shovel Power",
+		Display = "Sharpness Enchant",
 		Desc = "+25% treasure per dig",
 		BaseCost = 40,
 		Growth = 1.5,
 		Max = 60,
 	},
 	ShovelSpeed = {
-		Display = "Shovel Speed",
+		Display = "Swiftness Enchant",
 		Desc = "Dig faster",
 		BaseCost = 80,
 		Growth = 1.7,
@@ -129,8 +149,9 @@ function Config.UpgradeCost(key: string, level: number): number
 	return math.floor(u.BaseCost * u.Growth ^ level)
 end
 
-function Config.DigCooldown(speedLevel: number): number
-	return math.max(0.35, 1.4 - 0.055 * speedLevel)
+function Config.DigCooldown(speedLevel: number, shovelIndex: number?): number
+	local shovel = Config.Shovels[shovelIndex or 1] or Config.Shovels[1]
+	return math.max(0.25, (1.4 - 0.055 * speedLevel) * shovel.Speed)
 end
 
 ----------------------------------------------------------------------
@@ -446,6 +467,7 @@ local function template()
 		Tier = 1,
 		ShipXP = 0,
 		Island = 1, -- island the player is standing on
+		Shovel = 1, -- index into Config.Shovels (best owned)
 		Upgrades = { ShovelPower = 0, ShovelSpeed = 0 },
 		Mods = {} :: { [string]: number },
 		Skin = "Classic",
@@ -726,7 +748,8 @@ function PlayerState.EquipSlots(player: Player, profile): number
 end
 
 function PlayerState.DigValue(player: Player, profile, islandIndex: number): number
-	local shovel = 1 + 0.25 * profile.Upgrades.ShovelPower
+	local shovelDef = Config.Shovels[profile.Shovel] or Config.Shovels[1]
+	local shovel = shovelDef.Power * (1 + 0.25 * profile.Upgrades.ShovelPower)
 	local cannons = 1 + PlayerState.ModBonus(profile, "Cannons")
 	return Config.DigValue(islandIndex) * shovel * cannons * PlayerState.PetMultiplier(profile) * PlayerState.GoldMultiplier(player, profile)
 end
@@ -920,7 +943,8 @@ function PlayerState.Snapshot(player: Player)
 		PetMultiplier = PlayerState.PetMultiplier(profile),
 		PassivePerSec = PlayerState.PassivePerSec(player, profile),
 		DigValue = PlayerState.DigValue(player, profile, profile.Island),
-		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed),
+		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel),
+		Shovel = profile.Shovel,
 		Stats = profile.Stats,
 		FriendBoost = PlayerState.FriendBoost(player),
 	}
@@ -1444,67 +1468,88 @@ function WorldBuilder.ReleaseSlot(player: Player)
 end
 
 ----------------------------------------------------------------------
--- Pets that follow the player (server-side so everyone sees them)
+-- Pets that follow the player. Anchored parts moved every frame on the
+-- server, so everyone sees them and physics can't drop them.
 ----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+local petRigs: { [Player]: { Parts: { BasePart }, Folder: Folder } } = {}
+
 function WorldBuilder.RefreshPets(player: Player, petNames: { string })
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local folderName = player.Name .. "_Pets"
 	local old = workspace:FindFirstChild(folderName)
 	if old then
 		old:Destroy()
 	end
-	if not root then
+	petRigs[player] = nil
+	if #petNames == 0 then
 		return
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = folderName
-	for i, petName in petNames do
+	local parts = {}
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for _, petName in petNames do
 		local def = Config.Pets[petName]
-		local angle = (i / math.max(1, #petNames)) * math.pi * 2
-		local offset = Vector3.new(math.cos(angle) * 5, 1.5, math.sin(angle) * 5 + 3)
 		local pet = Instance.new("Part")
 		pet.Name = petName
 		pet.Shape = Enum.PartType.Ball
 		pet.Size = Vector3.new(2.2, 2.2, 2.2)
 		pet.Color = def and Config.RarityColors[def.Rarity] or Color3.new(1, 1, 1)
-		pet.Material = Enum.Material.SmoothPlastic
+		pet.Material = if def and (def.Rarity == "Mythic" or def.Rarity == "Celestial") then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		pet.Anchored = true
 		pet.CanCollide = false
-		pet.Massless = true
-		pet.CFrame = root.CFrame * CFrame.new(offset)
-		local a0 = Instance.new("Attachment")
-		a0.Parent = pet
-		local a1 = Instance.new("Attachment")
-		a1.Name = "PetAnchor_" .. i
-		a1.Position = offset
-		a1.Parent = root
-		local align = Instance.new("AlignPosition")
-		align.Attachment0 = a0
-		align.Attachment1 = a1
-		align.Responsiveness = 25
-		align.MaxForce = 1e5
-		align.Parent = pet
-		local orient = Instance.new("AlignOrientation")
-		orient.Attachment0 = a0
-		orient.Attachment1 = a1
-		orient.Responsiveness = 25
-		orient.Parent = pet
-		billboard(pet, petName, 2, 10, pet.Color)
+		pet.CanQuery = false
+		pet.CanTouch = false
+		pet.CFrame = if root then root.CFrame else CFrame.new()
+		-- Simple face so it reads as a creature
+		for _, x in { -0.45, 0.45 } do
+			local eye = Instance.new("Part")
+			eye.Shape = Enum.PartType.Ball
+			eye.Size = Vector3.new(0.45, 0.45, 0.45)
+			eye.Color = Color3.new(0, 0, 0)
+			eye.Anchored = false
+			eye.CanCollide = false
+			eye.CanQuery = false
+			eye.CanTouch = false
+			eye.Massless = true
+			eye.CFrame = pet.CFrame * CFrame.new(x, 0.35, -0.95)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = pet
+			weld.Part1 = eye
+			weld.Parent = eye
+			eye.Parent = pet
+		end
+		billboard(pet, petName, 2.2, 10, pet.Color)
 		pet.Parent = folder
-		pcall(function()
-			pet:SetNetworkOwner(player)
-		end)
+		table.insert(parts, pet)
 	end
 	folder.Parent = workspace
-	-- Clean up anchors on the character when pets change
-	folder.Destroying:Connect(function()
-		for _, child in root:GetChildren() do
-			if child:IsA("Attachment") and string.sub(child.Name, 1, 10) == "PetAnchor_" then
-				child:Destroy()
+	petRigs[player] = { Parts = parts, Folder = folder }
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local t = os.clock()
+	for player, rig in petRigs do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and rig.Folder.Parent then
+			local n = #rig.Parts
+			for i, pet in rig.Parts do
+				-- Fan the pets out in an arc behind the player.
+				local spread = if n == 1 then 0 else (i - 1) / (n - 1) - 0.5
+				local offset = Vector3.new(spread * 2 * math.min(n, 5) * 1.6, 0.5 + math.sin(t * 3 + i) * 0.4, 5 + (i % 2) * 2)
+				local target = root.CFrame * CFrame.new(offset)
+				local pos = pet.Position:Lerp(target.Position, math.clamp(dt * 8, 0, 1))
+				pet.CFrame = CFrame.lookAt(pos, pos + root.CFrame.LookVector)
 			end
 		end
-	end)
-end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	petRigs[player] = nil
+end)
 
 ----------------------------------------------------------------------
 -- Build
@@ -1710,10 +1755,29 @@ end
 ----------------------------------------------------------------------
 -- Digging
 ----------------------------------------------------------------------
-function GameService.Dig(player: Player, spot: BasePart)
+local function equippedShovel(player: Player): Tool?
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if tool and tool:GetAttribute("IsShovel") then
+		return tool
+	end
+	return nil
+end
+
+local lastHint: { [Player]: number } = {}
+
+function GameService.Dig(player: Player, spot: BasePart, isAuto: boolean?)
 	local profile = DataService.Get(player)
 	local root = rootOf(player)
 	if not profile or not root then
+		return
+	end
+	local tool = equippedShovel(player)
+	if not tool and not isAuto then
+		if os.clock() - (lastHint[player] or 0) > 2 then
+			lastHint[player] = os.clock()
+			PlayerState.Notify(player, "Equip your shovel first! Press 1 or tap it in your backpack.", "error")
+		end
 		return
 	end
 	local island = spot:GetAttribute("Island") :: number
@@ -1725,7 +1789,7 @@ function GameService.Dig(player: Player, spot: BasePart)
 		return
 	end
 	local now = os.clock()
-	if now - (lastDig[player] or 0) < Config.DigCooldown(profile.Upgrades.ShovelSpeed) - 0.05 then
+	if now - (lastDig[player] or 0) < Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel) - 0.05 then
 		return
 	end
 	if not WorldBuilder.ConsumeDigSpot(spot) then
@@ -1753,6 +1817,16 @@ function GameService.Dig(player: Player, spot: BasePart)
 		PlayerState.AddGems(player, gems)
 	end
 
+	if tool then
+		-- Plays the classic tool swing animation.
+		local anim = Instance.new("StringValue")
+		anim.Name = "toolanim"
+		anim.Value = "Slash"
+		anim.Parent = tool
+		task.delay(0.5, function()
+			anim:Destroy()
+		end)
+	end
 	PlayerState.Remotes.FX:FireClient(player, "Dig", {
 		Position = spot.Position,
 		Gold = math.floor(value),
@@ -1769,7 +1843,7 @@ local function autoDigLoop()
 			local profile = DataService.Get(player)
 			local root = rootOf(player)
 			if profile and root and PlayerState.HasPass(player, "AutoDig") and player:GetAttribute("AutoDigOn") ~= false then
-				if os.clock() - (lastDig[player] or 0) >= Config.DigCooldown(profile.Upgrades.ShovelSpeed) then
+				if os.clock() - (lastDig[player] or 0) >= Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel) then
 					local best, bestDist = nil, 18
 					for _, spot in WorldBuilder.AllDigSpots() do
 						if not spot:GetAttribute("Dug") then
@@ -1780,12 +1854,162 @@ local function autoDigLoop()
 						end
 					end
 					if best then
-						GameService.Dig(player, best)
+						GameService.Dig(player, best, true)
 					end
 				end
 			end
 		end
 	end
+end
+
+----------------------------------------------------------------------
+-- Shovel tool
+----------------------------------------------------------------------
+local function nearestSpot(root: BasePart, range: number): BasePart?
+	local best, bestDist = nil, range
+	for _, spot in WorldBuilder.AllDigSpots() do
+		if not spot:GetAttribute("Dug") then
+			local d = (spot.Position - root.Position).Magnitude
+			if d < bestDist then
+				best, bestDist = spot, d
+			end
+		end
+	end
+	return best
+end
+
+local function buildShovelTool(index: number): Tool
+	local def = Config.Shovels[index] or Config.Shovels[1]
+	local tool = Instance.new("Tool")
+	tool.Name = "Shovel"
+	tool.ToolTip = def.Name
+	tool.CanBeDropped = false
+	tool:SetAttribute("IsShovel", true)
+	tool:SetAttribute("Tier", index)
+	-- Same grip as the classic sword: handle runs along Z.
+	tool.GripForward = Vector3.new(-1, 0, 0)
+	tool.GripPos = Vector3.new(0, 0, -1.6)
+	tool.GripRight = Vector3.new(0, 1, 0)
+	tool.GripUp = Vector3.new(0, 0, 1)
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.35, 0.35, 4.6)
+	handle.Color = Color3.fromRGB(110, 75, 45)
+	handle.Material = Enum.Material.Wood
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	local scale = 1 + (index - 1) * 0.06
+	local blade = Instance.new("Part")
+	blade.Name = "Blade"
+	blade.Size = Vector3.new(1.5 * scale, 0.2, 1.8 * scale)
+	blade.Color = def.Color
+	blade.Material = def.Material
+	blade.CanCollide = false
+	blade.Massless = true
+	blade.CFrame = handle.CFrame * CFrame.new(0, 0, 2.3 + 0.9 * scale)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = blade
+	weld.Parent = blade
+	blade.Parent = tool
+
+	local grip = Instance.new("Part")
+	grip.Name = "GripBar"
+	grip.Size = Vector3.new(1.1, 0.3, 0.3)
+	grip.Color = def.Color
+	grip.Material = def.Material
+	grip.CanCollide = false
+	grip.Massless = true
+	grip.CFrame = handle.CFrame * CFrame.new(0, 0, -2.3)
+	local weld2 = Instance.new("WeldConstraint")
+	weld2.Part0 = handle
+	weld2.Part1 = grip
+	weld2.Parent = grip
+	grip.Parent = tool
+
+	if index >= 7 then
+		local glow = Instance.new("PointLight")
+		glow.Color = def.Color
+		glow.Range = 8
+		glow.Parent = blade
+	end
+	if index >= 4 then
+		local sp = Instance.new("Sparkles")
+		sp.SparkleColor = def.Color
+		sp.Parent = blade
+	end
+	return tool
+end
+
+-- Gives (or replaces) the player's shovel. Keeps it in hand if it was equipped.
+function GameService.GiveShovel(player: Player)
+	local profile = DataService.Get(player)
+	local char = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 5)
+	if not profile or not backpack then
+		return
+	end
+	local wasEquipped = false
+	for _, container in { backpack, char } do
+		if container then
+			for _, t in container:GetChildren() do
+				if t:IsA("Tool") and t:GetAttribute("IsShovel") then
+					if container == char then
+						wasEquipped = true
+					end
+					t:Destroy()
+				end
+			end
+		end
+	end
+	local tool = buildShovelTool(profile.Shovel)
+	tool.Activated:Connect(function()
+		local root = rootOf(player)
+		if not root then
+			return
+		end
+		local spot = nearestSpot(root, Config.ShovelDigRange)
+		if spot then
+			GameService.Dig(player, spot)
+		else
+			local now = os.clock()
+			if now - (lastHint[player] or 0) > 2 then
+				lastHint[player] = now
+				PlayerState.Notify(player, "Walk up to a red X on the sand to dig!", "info")
+			end
+		end
+	end)
+	tool.Parent = backpack
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if wasEquipped and humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+H.BuyShovel = function(player)
+	local profile = DataService.Get(player)
+	if not profile then
+		return
+	end
+	local nextIndex = profile.Shovel + 1
+	local def = Config.Shovels[nextIndex]
+	if not def then
+		PlayerState.Notify(player, "You have the best shovel!", "info")
+		return
+	end
+	if profile.Gold < def.Cost then
+		PlayerState.Notify(player, "Not enough gold!", "error")
+		return
+	end
+	profile.Gold -= def.Cost
+	profile.Shovel = nextIndex
+	PlayerState.Progress(player, "Upgrade", 1)
+	PlayerState.Notify(player, "New shovel: " .. def.Name .. "! (x" .. def.Power .. " treasure)", "reward")
+	GameService.GiveShovel(player)
+	PlayerState.MarkDirty(player)
 end
 
 ----------------------------------------------------------------------
@@ -1989,8 +2213,24 @@ H.EquipPet = function(player, uid)
 		return
 	end
 	if #profile.Equipped >= PlayerState.EquipSlots(player, profile) then
-		PlayerState.Notify(player, "All pet slots are full.", "error")
-		return
+		-- Slots full: swap out the weakest equipped pet.
+		local weakestIndex, weakestMult = nil, math.huge
+		for i, eq in profile.Equipped do
+			for _, p in profile.Pets do
+				if p.Uid == eq then
+					local m = Config.Pets[p.Pet] and Config.Pets[p.Pet].Mult or 0
+					if m < weakestMult then
+						weakestIndex, weakestMult = i, m
+					end
+				end
+			end
+		end
+		if not weakestIndex then
+			-- Equipped list points at deleted pets; clean it up.
+			profile.Equipped = {}
+		else
+			table.remove(profile.Equipped, weakestIndex)
+		end
 	end
 	table.insert(profile.Equipped, uid)
 	GameService.RefreshPets(player)
@@ -2165,6 +2405,7 @@ function GameService.Start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastDig[player] = nil
+		lastHint[player] = nil
 		budget[player] = nil
 	end)
 end
@@ -3182,7 +3423,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Shovel or 1, state.EquipSlots or 0, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return
@@ -3206,7 +3447,21 @@ end
 ----------------------------------------------------------------------
 -- Panels
 ----------------------------------------------------------------------
-renderers.Upgrades = function(s)
+renderers.Shovels = function(s)
+	local current = Config.Shovels[s.Shovel] or Config.Shovels[1]
+	row("Your shovel: " .. current.Name, "x" .. current.Power .. " treasure, " .. string.format("%.2f", s.DigCooldown) .. "s per dig", nil, nil, nil, current.Color)
+	local nextShovel = Config.Shovels[(s.Shovel or 1) + 1]
+	if nextShovel then
+		row("Next: " .. nextShovel.Name, "x" .. nextShovel.Power .. " treasure and faster swings", Format.Short(nextShovel.Cost) .. " gold", C.Green, function()
+			send("BuyShovel")
+		end, nextShovel.Color, { nextShovel.Cost, "Gold" })
+		local after = Config.Shovels[(s.Shovel or 1) + 2]
+		if after then
+			row("Coming up: " .. after.Name, "x" .. after.Power .. " treasure  (" .. Format.Short(after.Cost) .. " gold)", nil, nil, nil, C.Muted)
+		end
+	else
+		row("Best shovel owned!", "You have the Celestial Shovel", nil, nil, nil, C.Gold)
+	end
 	for key, u in Config.Upgrades do
 		local level = s.Upgrades[key] or 0
 		if level >= u.Max then
@@ -3218,7 +3473,7 @@ renderers.Upgrades = function(s)
 			end, nil, { cost, "Gold" })
 		end
 	end
-	return "Shovel Upgrades", "Dig more treasure, faster."
+	return "Shovels", "Equip your shovel (press 1), then click near a red X to dig."
 end
 
 renderers.Mods = function(s)
@@ -3287,7 +3542,8 @@ renderers.Pets = function(s)
 	for _, pet in sorted do
 		local def = Config.Pets[pet.Pet]
 		local equipped = table.find(s.Equipped, pet.Uid) ~= nil
-		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" else "Equip", if equipped then C.Red else C.Green, function()
+		local full = #s.Equipped >= s.EquipSlots
+		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" elseif full then "Swap In" else "Equip", if equipped then C.Red else C.Green, function()
 			send(if equipped then "UnequipPet" else "EquipPet", pet.Uid)
 		end, Config.RarityColors[def.Rarity])
 		if not equipped then
@@ -3296,7 +3552,7 @@ renderers.Pets = function(s)
 			end, { Size = UDim2.fromOffset(70, 30), Position = UDim2.new(1, -236, 0, 16) })
 		end
 	end
-	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold."
+	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold. Swap In replaces your weakest pet."
 end
 
 renderers.Egg = function(s)
@@ -3501,7 +3757,7 @@ UI.List(menu, 5)
 local menuButtons: { [string]: TextButton } = {}
 for _, entry in {
 	{ "Shop", C.Purple },
-	{ "Upgrades", C.Blue },
+	{ "Shovels", C.Blue },
 	{ "Mods", C.Blue },
 	{ "Pets", C.Green },
 	{ "Map", C.Blue },
@@ -3703,7 +3959,7 @@ end)
 -- Pop-up hint for new players
 task.delay(4, function()
 	if state and state.Tier == 1 and state.Stats.Digs < 3 then
-		toast("Find the red X on the sand and hold E to dig!", "island")
+		toast("Press 1 to equip your shovel, then click a red X on the sand to dig!", "island")
 		task.wait(4)
 		toast("Then press FEED SHIP to grow your ship!", "island")
 	end
@@ -3778,6 +4034,7 @@ local function onPlayerAdded(player: Player)
 		if p then
 			GameService.TeleportToIsland(player, p.Island)
 			GameService.RefreshPets(player)
+			GameService.GiveShovel(player)
 			local head = char:FindFirstChild("Head")
 			if head and PlayerState.HasPass(player, "VIP") then
 				local tag = Instance.new("BillboardGui")

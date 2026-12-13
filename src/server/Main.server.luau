@@ -36,6 +36,7 @@ local function onPlayerAdded(player: Player)
 		if p then
 			GameService.TeleportToIsland(player, p.Island)
 			GameService.RefreshPets(player)
+			GameService.GiveShovel(player)
 			local head = char:FindFirstChild("Head")
 			if head and PlayerState.HasPass(player, "VIP") then
 				local tag = Instance.new("BillboardGui")

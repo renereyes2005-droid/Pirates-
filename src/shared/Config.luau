@@ -86,18 +86,38 @@ Config.GemChance = 0.06 -- chance a dig also finds 1-3 gems
 Config.JackpotChance = 0.02 -- "Treasure Chest!" pays 10x
 
 ----------------------------------------------------------------------
--- SHOVEL UPGRADES (gold sink)
+-- SHOVELS: the Shovel tool must be equipped to dig. Buy better shovels with
+-- gold; each one digs more treasure per swing and swings faster. Shovels are
+-- kept through rebirth.
+----------------------------------------------------------------------
+Config.Shovels = {
+	{ Name = "Wooden Shovel", Cost = 0, Power = 1, Speed = 1.0, Color = Color3.fromRGB(150, 105, 60), Material = Enum.Material.Wood },
+	{ Name = "Stone Shovel", Cost = 400, Power = 1.6, Speed = 0.95, Color = Color3.fromRGB(130, 130, 135), Material = Enum.Material.Slate },
+	{ Name = "Iron Shovel", Cost = 5_000, Power = 2.5, Speed = 0.9, Color = Color3.fromRGB(175, 180, 190), Material = Enum.Material.Metal },
+	{ Name = "Golden Shovel", Cost = 60_000, Power = 4, Speed = 0.85, Color = Color3.fromRGB(255, 200, 50), Material = Enum.Material.Foil },
+	{ Name = "Pirate Spade", Cost = 800_000, Power = 6.5, Speed = 0.8, Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal },
+	{ Name = "Coral Shovel", Cost = 12_000_000, Power = 10, Speed = 0.76, Color = Color3.fromRGB(255, 120, 140), Material = Enum.Material.SmoothPlastic },
+	{ Name = "Volcanic Shovel", Cost = 200_000_000, Power = 17, Speed = 0.72, Color = Color3.fromRGB(255, 90, 20), Material = Enum.Material.Neon },
+	{ Name = "Frost Shovel", Cost = 4_000_000_000, Power = 28, Speed = 0.68, Color = Color3.fromRGB(170, 230, 255), Material = Enum.Material.Ice },
+	{ Name = "Ghost Shovel", Cost = 100_000_000_000, Power = 48, Speed = 0.64, Color = Color3.fromRGB(100, 255, 220), Material = Enum.Material.ForceField },
+	{ Name = "Kraken Shovel", Cost = 3_000_000_000_000, Power = 85, Speed = 0.6, Color = Color3.fromRGB(150, 40, 180), Material = Enum.Material.Neon },
+	{ Name = "Celestial Shovel", Cost = 100_000_000_000_000, Power = 160, Speed = 0.55, Color = Color3.fromRGB(255, 255, 200), Material = Enum.Material.Neon },
+}
+Config.ShovelDigRange = 14 -- studs from a dig spot when you swing
+
+----------------------------------------------------------------------
+-- SHOVEL ENCHANTS (gold sink, stack on top of any shovel; reset on rebirth)
 ----------------------------------------------------------------------
 Config.Upgrades = {
 	ShovelPower = {
-		Display = "Shovel Power",
+		Display = "Sharpness Enchant",
 		Desc = "+25% treasure per dig",
 		BaseCost = 40,
 		Growth = 1.5,
 		Max = 60,
 	},
 	ShovelSpeed = {
-		Display = "Shovel Speed",
+		Display = "Swiftness Enchant",
 		Desc = "Dig faster",
 		BaseCost = 80,
 		Growth = 1.7,
@@ -110,8 +130,9 @@ function Config.UpgradeCost(key: string, level: number): number
 	return math.floor(u.BaseCost * u.Growth ^ level)
 end
 
-function Config.DigCooldown(speedLevel: number): number
-	return math.max(0.35, 1.4 - 0.055 * speedLevel)
+function Config.DigCooldown(speedLevel: number, shovelIndex: number?): number
+	local shovel = Config.Shovels[shovelIndex or 1] or Config.Shovels[1]
+	return math.max(0.25, (1.4 - 0.055 * speedLevel) * shovel.Speed)
 end
 
 ----------------------------------------------------------------------

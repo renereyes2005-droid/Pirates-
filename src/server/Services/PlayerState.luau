@@ -122,7 +122,8 @@ function PlayerState.EquipSlots(player: Player, profile): number
 end
 
 function PlayerState.DigValue(player: Player, profile, islandIndex: number): number
-	local shovel = 1 + 0.25 * profile.Upgrades.ShovelPower
+	local shovelDef = Config.Shovels[profile.Shovel] or Config.Shovels[1]
+	local shovel = shovelDef.Power * (1 + 0.25 * profile.Upgrades.ShovelPower)
 	local cannons = 1 + PlayerState.ModBonus(profile, "Cannons")
 	return Config.DigValue(islandIndex) * shovel * cannons * PlayerState.PetMultiplier(profile) * PlayerState.GoldMultiplier(player, profile)
 end
@@ -316,7 +317,8 @@ function PlayerState.Snapshot(player: Player)
 		PetMultiplier = PlayerState.PetMultiplier(profile),
 		PassivePerSec = PlayerState.PassivePerSec(player, profile),
 		DigValue = PlayerState.DigValue(player, profile, profile.Island),
-		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed),
+		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel),
+		Shovel = profile.Shovel,
 		Stats = profile.Stats,
 		FriendBoost = PlayerState.FriendBoost(player),
 	}

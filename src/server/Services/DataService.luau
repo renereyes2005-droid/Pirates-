@@ -30,6 +30,7 @@ local function template()
 		Tier = 1,
 		ShipXP = 0,
 		Island = 1, -- island the player is standing on
+		Shovel = 1, -- index into Config.Shovels (best owned)
 		Upgrades = { ShovelPower = 0, ShovelSpeed = 0 },
 		Mods = {} :: { [string]: number },
 		Skin = "Classic",

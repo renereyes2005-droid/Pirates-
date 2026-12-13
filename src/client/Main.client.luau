@@ -214,7 +214,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Shovel or 1, state.EquipSlots or 0, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return
@@ -238,7 +238,21 @@ end
 ----------------------------------------------------------------------
 -- Panels
 ----------------------------------------------------------------------
-renderers.Upgrades = function(s)
+renderers.Shovels = function(s)
+	local current = Config.Shovels[s.Shovel] or Config.Shovels[1]
+	row("Your shovel: " .. current.Name, "x" .. current.Power .. " treasure, " .. string.format("%.2f", s.DigCooldown) .. "s per dig", nil, nil, nil, current.Color)
+	local nextShovel = Config.Shovels[(s.Shovel or 1) + 1]
+	if nextShovel then
+		row("Next: " .. nextShovel.Name, "x" .. nextShovel.Power .. " treasure and faster swings", Format.Short(nextShovel.Cost) .. " gold", C.Green, function()
+			send("BuyShovel")
+		end, nextShovel.Color, { nextShovel.Cost, "Gold" })
+		local after = Config.Shovels[(s.Shovel or 1) + 2]
+		if after then
+			row("Coming up: " .. after.Name, "x" .. after.Power .. " treasure  (" .. Format.Short(after.Cost) .. " gold)", nil, nil, nil, C.Muted)
+		end
+	else
+		row("Best shovel owned!", "You have the Celestial Shovel", nil, nil, nil, C.Gold)
+	end
 	for key, u in Config.Upgrades do
 		local level = s.Upgrades[key] or 0
 		if level >= u.Max then
@@ -250,7 +264,7 @@ renderers.Upgrades = function(s)
 			end, nil, { cost, "Gold" })
 		end
 	end
-	return "Shovel Upgrades", "Dig more treasure, faster."
+	return "Shovels", "Equip your shovel (press 1), then click near a red X to dig."
 end
 
 renderers.Mods = function(s)
@@ -319,7 +333,8 @@ renderers.Pets = function(s)
 	for _, pet in sorted do
 		local def = Config.Pets[pet.Pet]
 		local equipped = table.find(s.Equipped, pet.Uid) ~= nil
-		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" else "Equip", if equipped then C.Red else C.Green, function()
+		local full = #s.Equipped >= s.EquipSlots
+		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" elseif full then "Swap In" else "Equip", if equipped then C.Red else C.Green, function()
 			send(if equipped then "UnequipPet" else "EquipPet", pet.Uid)
 		end, Config.RarityColors[def.Rarity])
 		if not equipped then
@@ -328,7 +343,7 @@ renderers.Pets = function(s)
 			end, { Size = UDim2.fromOffset(70, 30), Position = UDim2.new(1, -236, 0, 16) })
 		end
 	end
-	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold."
+	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold. Swap In replaces your weakest pet."
 end
 
 renderers.Egg = function(s)
@@ -533,7 +548,7 @@ UI.List(menu, 5)
 local menuButtons: { [string]: TextButton } = {}
 for _, entry in {
 	{ "Shop", C.Purple },
-	{ "Upgrades", C.Blue },
+	{ "Shovels", C.Blue },
 	{ "Mods", C.Blue },
 	{ "Pets", C.Green },
 	{ "Map", C.Blue },
@@ -735,7 +750,7 @@ end)
 -- Pop-up hint for new players
 task.delay(4, function()
 	if state and state.Tier == 1 and state.Stats.Digs < 3 then
-		toast("Find the red X on the sand and hold E to dig!", "island")
+		toast("Press 1 to equip your shovel, then click a red X on the sand to dig!", "island")
 		task.wait(4)
 		toast("Then press FEED SHIP to grow your ship!", "island")
 	end
