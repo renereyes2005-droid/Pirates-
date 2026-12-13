@@ -51,6 +51,8 @@ ROLearn charts, December 2026).
 
 ## Setup in Roblox Studio
 
+**No Rojo?** Follow `studio-install/STEPS.md` and paste `studio-install/00-ALL-IN-ONE.lua` into Studio's Command Bar.
+
 You need [Rojo](https://rojo.space) (VS Code extension or CLI) and the Rojo Studio plugin.
 
 1. Open Studio, create a new **Baseplate** place.
