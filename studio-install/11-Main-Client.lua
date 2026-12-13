@@ -231,7 +231,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return

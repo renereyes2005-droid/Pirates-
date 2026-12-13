@@ -427,7 +427,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local DataService = {}
 
-local store = DataStoreService:GetDataStore(Config.DataStoreName)
+-- GetDataStore errors in places that were never published, so don't let
+-- that stop the whole server. Without a store, saves are skipped (Studio only).
+local storeOk, store = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName)
+end)
+if not storeOk then
+	warn("[DataService] DataStores unavailable (publish the place and enable API access to save):", store)
+	store = nil
+end
 local profiles: { [Player]: any } = {}
 local loadFailed: { [Player]: boolean } = {}
 
@@ -494,9 +502,12 @@ end
 
 function DataService.Load(player: Player)
 	local key = "u_" .. player.UserId
-	local ok, data = retry(function()
-		return store:GetAsync(key)
-	end, 4)
+	local ok, data = false, nil
+	if store then
+		ok, data = retry(function()
+			return store:GetAsync(key)
+		end, if RunService:IsStudio() then 1 else 4)
+	end
 	if not ok then
 		-- Don't let them play on a blank save that would overwrite real data.
 		loadFailed[player] = true
@@ -520,7 +531,7 @@ end
 
 function DataService.Save(player: Player): boolean
 	local profile = profiles[player]
-	if not profile or loadFailed[player] then
+	if not profile or loadFailed[player] or not store then
 		return false
 	end
 	profile.LastOnline = os.time()
@@ -2497,10 +2508,18 @@ local PlayerState = require(script.Parent.PlayerState)
 
 local ReferralService = {}
 
-local inbox = DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+local inboxOk, inbox = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+end)
+if not inboxOk then
+	inbox = nil -- unpublished place: referral rewards to other servers are skipped
+end
 local R = Config.Referral
 
 local function sendToInbox(referrerId: number, entry)
+	if not inbox then
+		return
+	end
 	task.spawn(function()
 		local ok, err = pcall(function()
 			inbox:UpdateAsync("ref_" .. referrerId, function(old)
@@ -2524,7 +2543,7 @@ end
 
 function ReferralService.ClaimInbox(player: Player)
 	local profile = DataService.Get(player)
-	if not profile then
+	if not profile or not inbox then
 		return
 	end
 	local entries = {}
@@ -3163,7 +3182,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return
