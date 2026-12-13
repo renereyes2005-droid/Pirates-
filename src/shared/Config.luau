@@ -44,7 +44,7 @@ end
 
 -- XP needed to grow from `tier` to `tier + 1`.
 function Config.TierXP(tier: number): number
-	return math.floor(150 * 1.25 ^ (tier - 1))
+	return math.floor(50 * 1.23 ^ (tier - 1))
 end
 
 -- Passive gold per second at a tier (before multipliers).
@@ -77,13 +77,13 @@ Config.Islands = {
 -- Base treasure per dig on an island.
 function Config.DigValue(islandIndex: number): number
 	local tier = Config.Islands[islandIndex].Tier
-	return math.floor(5 * 1.2 ^ (tier - 1))
+	return math.floor(8 * 1.2 ^ (tier - 1))
 end
 
-Config.DigSpotsPerIsland = 14
-Config.DigSpotRespawn = 4 -- seconds
-Config.GemChance = 0.06 -- chance a dig also finds 1-3 gems
-Config.JackpotChance = 0.02 -- "Treasure Chest!" pays 10x
+Config.DigSpotsPerIsland = 24
+Config.DigSpotRespawn = 1.5 -- seconds
+Config.GemChance = 0.08 -- chance a dig also finds 1-3 gems
+Config.JackpotChance = 0.04 -- "Treasure Chest!" pays 10x
 
 ----------------------------------------------------------------------
 -- SHOVELS: the Shovel tool must be equipped to dig. Buy better shovels with
@@ -103,7 +103,15 @@ Config.Shovels = {
 	{ Name = "Kraken Shovel", Cost = 3_000_000_000_000, Power = 85, Speed = 0.6, Color = Color3.fromRGB(150, 40, 180), Material = Enum.Material.Neon },
 	{ Name = "Celestial Shovel", Cost = 100_000_000_000_000, Power = 160, Speed = 0.55, Color = Color3.fromRGB(255, 255, 200), Material = Enum.Material.Neon },
 }
-Config.ShovelDigRange = 14 -- studs from a dig spot when you swing
+Config.ShovelDigRange = 16 -- studs from a dig spot when you swing
+
+-- Juice: chain digs quickly for a combo bonus, and some digs crit.
+Config.ComboWindow = 2.5 -- seconds between digs to keep the combo
+Config.ComboPerDig = 0.05 -- +5% per combo step
+Config.ComboMax = 30 -- up to +150%
+Config.CritChance = 0.12
+Config.CritMult = 3
+Config.AutoFeedInterval = 2 -- seconds; Auto Feed puts 50% of your gold into the ship
 
 ----------------------------------------------------------------------
 -- SHOVEL ENCHANTS (gold sink, stack on top of any shovel; reset on rebirth)
@@ -132,7 +140,7 @@ end
 
 function Config.DigCooldown(speedLevel: number, shovelIndex: number?): number
 	local shovel = Config.Shovels[shovelIndex or 1] or Config.Shovels[1]
-	return math.max(0.25, (1.4 - 0.055 * speedLevel) * shovel.Speed)
+	return math.max(0.18, (0.8 - 0.03 * speedLevel) * shovel.Speed)
 end
 
 ----------------------------------------------------------------------
@@ -273,7 +281,7 @@ Config.PlaytimeGifts = {
 
 -- Daily quests: 3 picked from this pool each UTC day.
 Config.QuestPool = {
-	{ Id = "Dig", Text = "Dig %d times", Goals = { 40, 80, 150 }, Gems = { 10, 20, 35 } },
+	{ Id = "Dig", Text = "Dig %d times", Goals = { 60, 150, 300 }, Gems = { 10, 20, 35 } },
 	{ Id = "Feed", Text = "Feed your ship %s gold", Goals = { 300, 900, 1_800 }, Gems = { 10, 20, 35 }, ScaleWithTier = true }, -- goal x passive gold/sec
 	{ Id = "Hatch", Text = "Hatch %d eggs", Goals = { 3, 6, 12 }, Gems = { 10, 20, 35 } },
 	{ Id = "Chest", Text = "Find %d treasure chests", Goals = { 1, 3, 5 }, Gems = { 15, 25, 40 } },

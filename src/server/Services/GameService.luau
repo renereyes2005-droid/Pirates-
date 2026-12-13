@@ -17,6 +17,7 @@ GameService.Handlers = {} :: { [string]: (Player, ...any) -> () }
 local H = GameService.Handlers
 
 local lastDig: { [Player]: number } = {}
+local combo: { [Player]: { Count: number, Last: number } } = {}
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -105,7 +106,22 @@ function GameService.Dig(player: Player, spot: BasePart, isAuto: boolean?)
 	lastDig[player] = now
 	profile.Island = island
 
-	local value = PlayerState.DigValue(player, profile, island)
+	-- Combo: keep digging within the window to stack a bonus.
+	local c = combo[player]
+	if c and now - c.Last <= Config.ComboWindow then
+		c.Count = math.min(c.Count + 1, Config.ComboMax + 1)
+	else
+		c = { Count = 1, Last = now }
+		combo[player] = c
+	end
+	c.Last = now
+	local comboMult = 1 + (c.Count - 1) * Config.ComboPerDig
+
+	local value = PlayerState.DigValue(player, profile, island) * comboMult
+	local isCrit = math.random() < Config.CritChance
+	if isCrit then
+		value *= Config.CritMult
+	end
 	local chestChance = Config.JackpotChance * (1 + PlayerState.ModBonus(profile, "Figurehead"))
 	local isChest = math.random() < chestChance
 	if isChest then
@@ -139,6 +155,9 @@ function GameService.Dig(player: Player, spot: BasePart, isAuto: boolean?)
 		Gold = math.floor(value),
 		Gems = gems,
 		Chest = isChest,
+		Crit = isCrit,
+		Combo = c.Count,
+		ComboMult = comboMult,
 	})
 end
 
@@ -322,7 +341,7 @@ end
 ----------------------------------------------------------------------
 -- Feeding the ship ("Grow a")
 ----------------------------------------------------------------------
-H.Feed = function(player, fraction)
+H.Feed = function(player, fraction, quiet)
 	local profile = DataService.Get(player)
 	if not profile then
 		return
@@ -337,7 +356,9 @@ H.Feed = function(player, fraction)
 	end
 	local amount = math.floor(profile.Gold * fraction)
 	if amount <= 0 then
-		PlayerState.Notify(player, "Dig up some gold to feed your ship!", "error")
+		if not quiet then
+			PlayerState.Notify(player, "Dig up some gold to feed your ship!", "error")
+		end
 		return
 	end
 	-- Don't overfeed past max tier: cap to what's needed to hit tier 100.
@@ -352,7 +373,7 @@ H.Feed = function(player, fraction)
 	amount = math.min(amount, math.ceil(need / barrels))
 	profile.Gold -= amount
 	PlayerState.Progress(player, "Feed", amount)
-	PlayerState.Remotes.FX:FireClient(player, "Feed", { Amount = amount })
+	PlayerState.Remotes.FX:FireClient(player, "Feed", { Amount = amount, Quiet = quiet == true })
 	PlayerState.AddShipXP(player, amount * barrels)
 end
 
@@ -645,6 +666,10 @@ H.Rebirth = function(player)
 	PlayerState.MarkDirty(player)
 end
 
+H.ToggleAutoFeed = function(player, on)
+	player:SetAttribute("AutoFeed", on == true)
+end
+
 H.ToggleAutoDig = function(player, on)
 	player:SetAttribute("AutoDigOn", on == true)
 end
@@ -710,9 +735,23 @@ function GameService.Start()
 
 	task.spawn(autoDigLoop)
 
+	-- Auto Feed (free toggle): keeps the ship growing while you dig.
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutoFeedInterval)
+			for _, player in Players:GetPlayers() do
+				local profile = DataService.Get(player)
+				if profile and player:GetAttribute("AutoFeed") and profile.Gold >= 2 and profile.Tier < Config.MaxTier then
+					H.Feed(player, 0.5, true)
+				end
+			end
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player)
 		lastDig[player] = nil
 		lastHint[player] = nil
+		combo[player] = nil
 		budget[player] = nil
 	end)
 end

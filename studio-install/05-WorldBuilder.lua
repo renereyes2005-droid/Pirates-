@@ -128,8 +128,8 @@ local function makeDigSpot(islandIndex: number, parent: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Dig"
 	prompt.ObjectText = "Buried Treasure"
-	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 12
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = spot
 	prompt.Triggered:Connect(function(player)
