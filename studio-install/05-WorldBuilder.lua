@@ -128,8 +128,8 @@ local function makeDigSpot(islandIndex: number, parent: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Dig"
 	prompt.ObjectText = "Buried Treasure"
-	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 12
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = spot
 	prompt.Triggered:Connect(function(player)
@@ -480,67 +480,88 @@ function WorldBuilder.ReleaseSlot(player: Player)
 end
 
 ----------------------------------------------------------------------
--- Pets that follow the player (server-side so everyone sees them)
+-- Pets that follow the player. Anchored parts moved every frame on the
+-- server, so everyone sees them and physics can't drop them.
 ----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+local petRigs: { [Player]: { Parts: { BasePart }, Folder: Folder } } = {}
+
 function WorldBuilder.RefreshPets(player: Player, petNames: { string })
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local folderName = player.Name .. "_Pets"
 	local old = workspace:FindFirstChild(folderName)
 	if old then
 		old:Destroy()
 	end
-	if not root then
+	petRigs[player] = nil
+	if #petNames == 0 then
 		return
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = folderName
-	for i, petName in petNames do
+	local parts = {}
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for _, petName in petNames do
 		local def = Config.Pets[petName]
-		local angle = (i / math.max(1, #petNames)) * math.pi * 2
-		local offset = Vector3.new(math.cos(angle) * 5, 1.5, math.sin(angle) * 5 + 3)
 		local pet = Instance.new("Part")
 		pet.Name = petName
 		pet.Shape = Enum.PartType.Ball
 		pet.Size = Vector3.new(2.2, 2.2, 2.2)
 		pet.Color = def and Config.RarityColors[def.Rarity] or Color3.new(1, 1, 1)
-		pet.Material = Enum.Material.SmoothPlastic
+		pet.Material = if def and (def.Rarity == "Mythic" or def.Rarity == "Celestial") then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		pet.Anchored = true
 		pet.CanCollide = false
-		pet.Massless = true
-		pet.CFrame = root.CFrame * CFrame.new(offset)
-		local a0 = Instance.new("Attachment")
-		a0.Parent = pet
-		local a1 = Instance.new("Attachment")
-		a1.Name = "PetAnchor_" .. i
-		a1.Position = offset
-		a1.Parent = root
-		local align = Instance.new("AlignPosition")
-		align.Attachment0 = a0
-		align.Attachment1 = a1
-		align.Responsiveness = 25
-		align.MaxForce = 1e5
-		align.Parent = pet
-		local orient = Instance.new("AlignOrientation")
-		orient.Attachment0 = a0
-		orient.Attachment1 = a1
-		orient.Responsiveness = 25
-		orient.Parent = pet
-		billboard(pet, petName, 2, 10, pet.Color)
+		pet.CanQuery = false
+		pet.CanTouch = false
+		pet.CFrame = if root then root.CFrame else CFrame.new()
+		-- Simple face so it reads as a creature
+		for _, x in { -0.45, 0.45 } do
+			local eye = Instance.new("Part")
+			eye.Shape = Enum.PartType.Ball
+			eye.Size = Vector3.new(0.45, 0.45, 0.45)
+			eye.Color = Color3.new(0, 0, 0)
+			eye.Anchored = false
+			eye.CanCollide = false
+			eye.CanQuery = false
+			eye.CanTouch = false
+			eye.Massless = true
+			eye.CFrame = pet.CFrame * CFrame.new(x, 0.35, -0.95)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = pet
+			weld.Part1 = eye
+			weld.Parent = eye
+			eye.Parent = pet
+		end
+		billboard(pet, petName, 2.2, 10, pet.Color)
 		pet.Parent = folder
-		pcall(function()
-			pet:SetNetworkOwner(player)
-		end)
+		table.insert(parts, pet)
 	end
 	folder.Parent = workspace
-	-- Clean up anchors on the character when pets change
-	folder.Destroying:Connect(function()
-		for _, child in root:GetChildren() do
-			if child:IsA("Attachment") and string.sub(child.Name, 1, 10) == "PetAnchor_" then
-				child:Destroy()
+	petRigs[player] = { Parts = parts, Folder = folder }
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local t = os.clock()
+	for player, rig in petRigs do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and rig.Folder.Parent then
+			local n = #rig.Parts
+			for i, pet in rig.Parts do
+				-- Fan the pets out in an arc behind the player.
+				local spread = if n == 1 then 0 else (i - 1) / (n - 1) - 0.5
+				local offset = Vector3.new(spread * 2 * math.min(n, 5) * 1.6, 0.5 + math.sin(t * 3 + i) * 0.4, 5 + (i % 2) * 2)
+				local target = root.CFrame * CFrame.new(offset)
+				local pos = pet.Position:Lerp(target.Position, math.clamp(dt * 8, 0, 1))
+				pet.CFrame = CFrame.lookAt(pos, pos + root.CFrame.LookVector)
 			end
 		end
-	end)
-end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	petRigs[player] = nil
+end)
 
 ----------------------------------------------------------------------
 -- Build

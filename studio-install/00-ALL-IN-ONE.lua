@@ -63,7 +63,7 @@ end
 
 -- XP needed to grow from `tier` to `tier + 1`.
 function Config.TierXP(tier: number): number
-	return math.floor(150 * 1.25 ^ (tier - 1))
+	return math.floor(50 * 1.23 ^ (tier - 1))
 end
 
 -- Passive gold per second at a tier (before multipliers).
@@ -96,27 +96,55 @@ Config.Islands = {
 -- Base treasure per dig on an island.
 function Config.DigValue(islandIndex: number): number
 	local tier = Config.Islands[islandIndex].Tier
-	return math.floor(5 * 1.2 ^ (tier - 1))
+	return math.floor(8 * 1.2 ^ (tier - 1))
 end
 
-Config.DigSpotsPerIsland = 14
-Config.DigSpotRespawn = 4 -- seconds
-Config.GemChance = 0.06 -- chance a dig also finds 1-3 gems
-Config.JackpotChance = 0.02 -- "Treasure Chest!" pays 10x
+Config.DigSpotsPerIsland = 24
+Config.DigSpotRespawn = 1.5 -- seconds
+Config.GemChance = 0.08 -- chance a dig also finds 1-3 gems
+Config.JackpotChance = 0.04 -- "Treasure Chest!" pays 10x
 
 ----------------------------------------------------------------------
--- SHOVEL UPGRADES (gold sink)
+-- SHOVELS: the Shovel tool must be equipped to dig. Buy better shovels with
+-- gold; each one digs more treasure per swing and swings faster. Shovels are
+-- kept through rebirth.
+----------------------------------------------------------------------
+Config.Shovels = {
+	{ Name = "Wooden Shovel", Cost = 0, Power = 1, Speed = 1.0, Color = Color3.fromRGB(150, 105, 60), Material = Enum.Material.Wood },
+	{ Name = "Stone Shovel", Cost = 400, Power = 1.6, Speed = 0.95, Color = Color3.fromRGB(130, 130, 135), Material = Enum.Material.Slate },
+	{ Name = "Iron Shovel", Cost = 5_000, Power = 2.5, Speed = 0.9, Color = Color3.fromRGB(175, 180, 190), Material = Enum.Material.Metal },
+	{ Name = "Golden Shovel", Cost = 60_000, Power = 4, Speed = 0.85, Color = Color3.fromRGB(255, 200, 50), Material = Enum.Material.Foil },
+	{ Name = "Pirate Spade", Cost = 800_000, Power = 6.5, Speed = 0.8, Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal },
+	{ Name = "Coral Shovel", Cost = 12_000_000, Power = 10, Speed = 0.76, Color = Color3.fromRGB(255, 120, 140), Material = Enum.Material.SmoothPlastic },
+	{ Name = "Volcanic Shovel", Cost = 200_000_000, Power = 17, Speed = 0.72, Color = Color3.fromRGB(255, 90, 20), Material = Enum.Material.Neon },
+	{ Name = "Frost Shovel", Cost = 4_000_000_000, Power = 28, Speed = 0.68, Color = Color3.fromRGB(170, 230, 255), Material = Enum.Material.Ice },
+	{ Name = "Ghost Shovel", Cost = 100_000_000_000, Power = 48, Speed = 0.64, Color = Color3.fromRGB(100, 255, 220), Material = Enum.Material.ForceField },
+	{ Name = "Kraken Shovel", Cost = 3_000_000_000_000, Power = 85, Speed = 0.6, Color = Color3.fromRGB(150, 40, 180), Material = Enum.Material.Neon },
+	{ Name = "Celestial Shovel", Cost = 100_000_000_000_000, Power = 160, Speed = 0.55, Color = Color3.fromRGB(255, 255, 200), Material = Enum.Material.Neon },
+}
+Config.ShovelDigRange = 16 -- studs from a dig spot when you swing
+
+-- Juice: chain digs quickly for a combo bonus, and some digs crit.
+Config.ComboWindow = 2.5 -- seconds between digs to keep the combo
+Config.ComboPerDig = 0.05 -- +5% per combo step
+Config.ComboMax = 30 -- up to +150%
+Config.CritChance = 0.12
+Config.CritMult = 3
+Config.AutoFeedInterval = 2 -- seconds; Auto Feed puts 50% of your gold into the ship
+
+----------------------------------------------------------------------
+-- SHOVEL ENCHANTS (gold sink, stack on top of any shovel; reset on rebirth)
 ----------------------------------------------------------------------
 Config.Upgrades = {
 	ShovelPower = {
-		Display = "Shovel Power",
+		Display = "Sharpness Enchant",
 		Desc = "+25% treasure per dig",
 		BaseCost = 40,
 		Growth = 1.5,
 		Max = 60,
 	},
 	ShovelSpeed = {
-		Display = "Shovel Speed",
+		Display = "Swiftness Enchant",
 		Desc = "Dig faster",
 		BaseCost = 80,
 		Growth = 1.7,
@@ -129,8 +157,9 @@ function Config.UpgradeCost(key: string, level: number): number
 	return math.floor(u.BaseCost * u.Growth ^ level)
 end
 
-function Config.DigCooldown(speedLevel: number): number
-	return math.max(0.35, 1.4 - 0.055 * speedLevel)
+function Config.DigCooldown(speedLevel: number, shovelIndex: number?): number
+	local shovel = Config.Shovels[shovelIndex or 1] or Config.Shovels[1]
+	return math.max(0.18, (0.8 - 0.03 * speedLevel) * shovel.Speed)
 end
 
 ----------------------------------------------------------------------
@@ -271,7 +300,7 @@ Config.PlaytimeGifts = {
 
 -- Daily quests: 3 picked from this pool each UTC day.
 Config.QuestPool = {
-	{ Id = "Dig", Text = "Dig %d times", Goals = { 40, 80, 150 }, Gems = { 10, 20, 35 } },
+	{ Id = "Dig", Text = "Dig %d times", Goals = { 60, 150, 300 }, Gems = { 10, 20, 35 } },
 	{ Id = "Feed", Text = "Feed your ship %s gold", Goals = { 300, 900, 1_800 }, Gems = { 10, 20, 35 }, ScaleWithTier = true }, -- goal x passive gold/sec
 	{ Id = "Hatch", Text = "Hatch %d eggs", Goals = { 3, 6, 12 }, Gems = { 10, 20, 35 } },
 	{ Id = "Chest", Text = "Find %d treasure chests", Goals = { 1, 3, 5 }, Gems = { 15, 25, 40 } },
@@ -427,7 +456,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local DataService = {}
 
-local store = DataStoreService:GetDataStore(Config.DataStoreName)
+-- GetDataStore errors in places that were never published, so don't let
+-- that stop the whole server. Without a store, saves are skipped (Studio only).
+local storeOk, store = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName)
+end)
+if not storeOk then
+	warn("[DataService] DataStores unavailable (publish the place and enable API access to save):", store)
+	store = nil
+end
 local profiles: { [Player]: any } = {}
 local loadFailed: { [Player]: boolean } = {}
 
@@ -438,6 +475,7 @@ local function template()
 		Tier = 1,
 		ShipXP = 0,
 		Island = 1, -- island the player is standing on
+		Shovel = 1, -- index into Config.Shovels (best owned)
 		Upgrades = { ShovelPower = 0, ShovelSpeed = 0 },
 		Mods = {} :: { [string]: number },
 		Skin = "Classic",
@@ -494,9 +532,12 @@ end
 
 function DataService.Load(player: Player)
 	local key = "u_" .. player.UserId
-	local ok, data = retry(function()
-		return store:GetAsync(key)
-	end, 4)
+	local ok, data = false, nil
+	if store then
+		ok, data = retry(function()
+			return store:GetAsync(key)
+		end, if RunService:IsStudio() then 1 else 4)
+	end
 	if not ok then
 		-- Don't let them play on a blank save that would overwrite real data.
 		loadFailed[player] = true
@@ -520,7 +561,7 @@ end
 
 function DataService.Save(player: Player): boolean
 	local profile = profiles[player]
-	if not profile or loadFailed[player] then
+	if not profile or loadFailed[player] or not store then
 		return false
 	end
 	profile.LastOnline = os.time()
@@ -715,7 +756,8 @@ function PlayerState.EquipSlots(player: Player, profile): number
 end
 
 function PlayerState.DigValue(player: Player, profile, islandIndex: number): number
-	local shovel = 1 + 0.25 * profile.Upgrades.ShovelPower
+	local shovelDef = Config.Shovels[profile.Shovel] or Config.Shovels[1]
+	local shovel = shovelDef.Power * (1 + 0.25 * profile.Upgrades.ShovelPower)
 	local cannons = 1 + PlayerState.ModBonus(profile, "Cannons")
 	return Config.DigValue(islandIndex) * shovel * cannons * PlayerState.PetMultiplier(profile) * PlayerState.GoldMultiplier(player, profile)
 end
@@ -909,7 +951,8 @@ function PlayerState.Snapshot(player: Player)
 		PetMultiplier = PlayerState.PetMultiplier(profile),
 		PassivePerSec = PlayerState.PassivePerSec(player, profile),
 		DigValue = PlayerState.DigValue(player, profile, profile.Island),
-		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed),
+		DigCooldown = Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel),
+		Shovel = profile.Shovel,
 		Stats = profile.Stats,
 		FriendBoost = PlayerState.FriendBoost(player),
 	}
@@ -1081,8 +1124,8 @@ local function makeDigSpot(islandIndex: number, parent: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Dig"
 	prompt.ObjectText = "Buried Treasure"
-	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 12
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = spot
 	prompt.Triggered:Connect(function(player)
@@ -1433,67 +1476,88 @@ function WorldBuilder.ReleaseSlot(player: Player)
 end
 
 ----------------------------------------------------------------------
--- Pets that follow the player (server-side so everyone sees them)
+-- Pets that follow the player. Anchored parts moved every frame on the
+-- server, so everyone sees them and physics can't drop them.
 ----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+local petRigs: { [Player]: { Parts: { BasePart }, Folder: Folder } } = {}
+
 function WorldBuilder.RefreshPets(player: Player, petNames: { string })
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local folderName = player.Name .. "_Pets"
 	local old = workspace:FindFirstChild(folderName)
 	if old then
 		old:Destroy()
 	end
-	if not root then
+	petRigs[player] = nil
+	if #petNames == 0 then
 		return
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = folderName
-	for i, petName in petNames do
+	local parts = {}
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for _, petName in petNames do
 		local def = Config.Pets[petName]
-		local angle = (i / math.max(1, #petNames)) * math.pi * 2
-		local offset = Vector3.new(math.cos(angle) * 5, 1.5, math.sin(angle) * 5 + 3)
 		local pet = Instance.new("Part")
 		pet.Name = petName
 		pet.Shape = Enum.PartType.Ball
 		pet.Size = Vector3.new(2.2, 2.2, 2.2)
 		pet.Color = def and Config.RarityColors[def.Rarity] or Color3.new(1, 1, 1)
-		pet.Material = Enum.Material.SmoothPlastic
+		pet.Material = if def and (def.Rarity == "Mythic" or def.Rarity == "Celestial") then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		pet.Anchored = true
 		pet.CanCollide = false
-		pet.Massless = true
-		pet.CFrame = root.CFrame * CFrame.new(offset)
-		local a0 = Instance.new("Attachment")
-		a0.Parent = pet
-		local a1 = Instance.new("Attachment")
-		a1.Name = "PetAnchor_" .. i
-		a1.Position = offset
-		a1.Parent = root
-		local align = Instance.new("AlignPosition")
-		align.Attachment0 = a0
-		align.Attachment1 = a1
-		align.Responsiveness = 25
-		align.MaxForce = 1e5
-		align.Parent = pet
-		local orient = Instance.new("AlignOrientation")
-		orient.Attachment0 = a0
-		orient.Attachment1 = a1
-		orient.Responsiveness = 25
-		orient.Parent = pet
-		billboard(pet, petName, 2, 10, pet.Color)
+		pet.CanQuery = false
+		pet.CanTouch = false
+		pet.CFrame = if root then root.CFrame else CFrame.new()
+		-- Simple face so it reads as a creature
+		for _, x in { -0.45, 0.45 } do
+			local eye = Instance.new("Part")
+			eye.Shape = Enum.PartType.Ball
+			eye.Size = Vector3.new(0.45, 0.45, 0.45)
+			eye.Color = Color3.new(0, 0, 0)
+			eye.Anchored = false
+			eye.CanCollide = false
+			eye.CanQuery = false
+			eye.CanTouch = false
+			eye.Massless = true
+			eye.CFrame = pet.CFrame * CFrame.new(x, 0.35, -0.95)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = pet
+			weld.Part1 = eye
+			weld.Parent = eye
+			eye.Parent = pet
+		end
+		billboard(pet, petName, 2.2, 10, pet.Color)
 		pet.Parent = folder
-		pcall(function()
-			pet:SetNetworkOwner(player)
-		end)
+		table.insert(parts, pet)
 	end
 	folder.Parent = workspace
-	-- Clean up anchors on the character when pets change
-	folder.Destroying:Connect(function()
-		for _, child in root:GetChildren() do
-			if child:IsA("Attachment") and string.sub(child.Name, 1, 10) == "PetAnchor_" then
-				child:Destroy()
+	petRigs[player] = { Parts = parts, Folder = folder }
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local t = os.clock()
+	for player, rig in petRigs do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and rig.Folder.Parent then
+			local n = #rig.Parts
+			for i, pet in rig.Parts do
+				-- Fan the pets out in an arc behind the player.
+				local spread = if n == 1 then 0 else (i - 1) / (n - 1) - 0.5
+				local offset = Vector3.new(spread * 2 * math.min(n, 5) * 1.6, 0.5 + math.sin(t * 3 + i) * 0.4, 5 + (i % 2) * 2)
+				local target = root.CFrame * CFrame.new(offset)
+				local pos = pet.Position:Lerp(target.Position, math.clamp(dt * 8, 0, 1))
+				pet.CFrame = CFrame.lookAt(pos, pos + root.CFrame.LookVector)
 			end
 		end
-	end)
-end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	petRigs[player] = nil
+end)
 
 ----------------------------------------------------------------------
 -- Build
@@ -1654,6 +1718,7 @@ GameService.Handlers = {} :: { [string]: (Player, ...any) -> () }
 local H = GameService.Handlers
 
 local lastDig: { [Player]: number } = {}
+local combo: { [Player]: { Count: number, Last: number } } = {}
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -1699,10 +1764,29 @@ end
 ----------------------------------------------------------------------
 -- Digging
 ----------------------------------------------------------------------
-function GameService.Dig(player: Player, spot: BasePart)
+local function equippedShovel(player: Player): Tool?
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if tool and tool:GetAttribute("IsShovel") then
+		return tool
+	end
+	return nil
+end
+
+local lastHint: { [Player]: number } = {}
+
+function GameService.Dig(player: Player, spot: BasePart, isAuto: boolean?)
 	local profile = DataService.Get(player)
 	local root = rootOf(player)
 	if not profile or not root then
+		return
+	end
+	local tool = equippedShovel(player)
+	if not tool and not isAuto then
+		if os.clock() - (lastHint[player] or 0) > 2 then
+			lastHint[player] = os.clock()
+			PlayerState.Notify(player, "Equip your shovel first! Press 1 or tap it in your backpack.", "error")
+		end
 		return
 	end
 	local island = spot:GetAttribute("Island") :: number
@@ -1714,7 +1798,7 @@ function GameService.Dig(player: Player, spot: BasePart)
 		return
 	end
 	local now = os.clock()
-	if now - (lastDig[player] or 0) < Config.DigCooldown(profile.Upgrades.ShovelSpeed) - 0.05 then
+	if now - (lastDig[player] or 0) < Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel) - 0.05 then
 		return
 	end
 	if not WorldBuilder.ConsumeDigSpot(spot) then
@@ -1723,7 +1807,22 @@ function GameService.Dig(player: Player, spot: BasePart)
 	lastDig[player] = now
 	profile.Island = island
 
-	local value = PlayerState.DigValue(player, profile, island)
+	-- Combo: keep digging within the window to stack a bonus.
+	local c = combo[player]
+	if c and now - c.Last <= Config.ComboWindow then
+		c.Count = math.min(c.Count + 1, Config.ComboMax + 1)
+	else
+		c = { Count = 1, Last = now }
+		combo[player] = c
+	end
+	c.Last = now
+	local comboMult = 1 + (c.Count - 1) * Config.ComboPerDig
+
+	local value = PlayerState.DigValue(player, profile, island) * comboMult
+	local isCrit = math.random() < Config.CritChance
+	if isCrit then
+		value *= Config.CritMult
+	end
 	local chestChance = Config.JackpotChance * (1 + PlayerState.ModBonus(profile, "Figurehead"))
 	local isChest = math.random() < chestChance
 	if isChest then
@@ -1742,11 +1841,24 @@ function GameService.Dig(player: Player, spot: BasePart)
 		PlayerState.AddGems(player, gems)
 	end
 
+	if tool then
+		-- Plays the classic tool swing animation.
+		local anim = Instance.new("StringValue")
+		anim.Name = "toolanim"
+		anim.Value = "Slash"
+		anim.Parent = tool
+		task.delay(0.5, function()
+			anim:Destroy()
+		end)
+	end
 	PlayerState.Remotes.FX:FireClient(player, "Dig", {
 		Position = spot.Position,
 		Gold = math.floor(value),
 		Gems = gems,
 		Chest = isChest,
+		Crit = isCrit,
+		Combo = c.Count,
+		ComboMult = comboMult,
 	})
 end
 
@@ -1758,7 +1870,7 @@ local function autoDigLoop()
 			local profile = DataService.Get(player)
 			local root = rootOf(player)
 			if profile and root and PlayerState.HasPass(player, "AutoDig") and player:GetAttribute("AutoDigOn") ~= false then
-				if os.clock() - (lastDig[player] or 0) >= Config.DigCooldown(profile.Upgrades.ShovelSpeed) then
+				if os.clock() - (lastDig[player] or 0) >= Config.DigCooldown(profile.Upgrades.ShovelSpeed, profile.Shovel) then
 					local best, bestDist = nil, 18
 					for _, spot in WorldBuilder.AllDigSpots() do
 						if not spot:GetAttribute("Dug") then
@@ -1769,7 +1881,7 @@ local function autoDigLoop()
 						end
 					end
 					if best then
-						GameService.Dig(player, best)
+						GameService.Dig(player, best, true)
 					end
 				end
 			end
@@ -1778,9 +1890,159 @@ local function autoDigLoop()
 end
 
 ----------------------------------------------------------------------
+-- Shovel tool
+----------------------------------------------------------------------
+local function nearestSpot(root: BasePart, range: number): BasePart?
+	local best, bestDist = nil, range
+	for _, spot in WorldBuilder.AllDigSpots() do
+		if not spot:GetAttribute("Dug") then
+			local d = (spot.Position - root.Position).Magnitude
+			if d < bestDist then
+				best, bestDist = spot, d
+			end
+		end
+	end
+	return best
+end
+
+local function buildShovelTool(index: number): Tool
+	local def = Config.Shovels[index] or Config.Shovels[1]
+	local tool = Instance.new("Tool")
+	tool.Name = "Shovel"
+	tool.ToolTip = def.Name
+	tool.CanBeDropped = false
+	tool:SetAttribute("IsShovel", true)
+	tool:SetAttribute("Tier", index)
+	-- Same grip as the classic sword: handle runs along Z.
+	tool.GripForward = Vector3.new(-1, 0, 0)
+	tool.GripPos = Vector3.new(0, 0, -1.6)
+	tool.GripRight = Vector3.new(0, 1, 0)
+	tool.GripUp = Vector3.new(0, 0, 1)
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.35, 0.35, 4.6)
+	handle.Color = Color3.fromRGB(110, 75, 45)
+	handle.Material = Enum.Material.Wood
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	local scale = 1 + (index - 1) * 0.06
+	local blade = Instance.new("Part")
+	blade.Name = "Blade"
+	blade.Size = Vector3.new(1.5 * scale, 0.2, 1.8 * scale)
+	blade.Color = def.Color
+	blade.Material = def.Material
+	blade.CanCollide = false
+	blade.Massless = true
+	blade.CFrame = handle.CFrame * CFrame.new(0, 0, 2.3 + 0.9 * scale)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = blade
+	weld.Parent = blade
+	blade.Parent = tool
+
+	local grip = Instance.new("Part")
+	grip.Name = "GripBar"
+	grip.Size = Vector3.new(1.1, 0.3, 0.3)
+	grip.Color = def.Color
+	grip.Material = def.Material
+	grip.CanCollide = false
+	grip.Massless = true
+	grip.CFrame = handle.CFrame * CFrame.new(0, 0, -2.3)
+	local weld2 = Instance.new("WeldConstraint")
+	weld2.Part0 = handle
+	weld2.Part1 = grip
+	weld2.Parent = grip
+	grip.Parent = tool
+
+	if index >= 7 then
+		local glow = Instance.new("PointLight")
+		glow.Color = def.Color
+		glow.Range = 8
+		glow.Parent = blade
+	end
+	if index >= 4 then
+		local sp = Instance.new("Sparkles")
+		sp.SparkleColor = def.Color
+		sp.Parent = blade
+	end
+	return tool
+end
+
+-- Gives (or replaces) the player's shovel. Keeps it in hand if it was equipped.
+function GameService.GiveShovel(player: Player)
+	local profile = DataService.Get(player)
+	local char = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 5)
+	if not profile or not backpack then
+		return
+	end
+	local wasEquipped = false
+	for _, container in { backpack, char } do
+		if container then
+			for _, t in container:GetChildren() do
+				if t:IsA("Tool") and t:GetAttribute("IsShovel") then
+					if container == char then
+						wasEquipped = true
+					end
+					t:Destroy()
+				end
+			end
+		end
+	end
+	local tool = buildShovelTool(profile.Shovel)
+	tool.Activated:Connect(function()
+		local root = rootOf(player)
+		if not root then
+			return
+		end
+		local spot = nearestSpot(root, Config.ShovelDigRange)
+		if spot then
+			GameService.Dig(player, spot)
+		else
+			local now = os.clock()
+			if now - (lastHint[player] or 0) > 2 then
+				lastHint[player] = now
+				PlayerState.Notify(player, "Walk up to a red X on the sand to dig!", "info")
+			end
+		end
+	end)
+	tool.Parent = backpack
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if wasEquipped and humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+H.BuyShovel = function(player)
+	local profile = DataService.Get(player)
+	if not profile then
+		return
+	end
+	local nextIndex = profile.Shovel + 1
+	local def = Config.Shovels[nextIndex]
+	if not def then
+		PlayerState.Notify(player, "You have the best shovel!", "info")
+		return
+	end
+	if profile.Gold < def.Cost then
+		PlayerState.Notify(player, "Not enough gold!", "error")
+		return
+	end
+	profile.Gold -= def.Cost
+	profile.Shovel = nextIndex
+	PlayerState.Progress(player, "Upgrade", 1)
+	PlayerState.Notify(player, "New shovel: " .. def.Name .. "! (x" .. def.Power .. " treasure)", "reward")
+	GameService.GiveShovel(player)
+	PlayerState.MarkDirty(player)
+end
+
+----------------------------------------------------------------------
 -- Feeding the ship ("Grow a")
 ----------------------------------------------------------------------
-H.Feed = function(player, fraction)
+H.Feed = function(player, fraction, quiet)
 	local profile = DataService.Get(player)
 	if not profile then
 		return
@@ -1795,7 +2057,9 @@ H.Feed = function(player, fraction)
 	end
 	local amount = math.floor(profile.Gold * fraction)
 	if amount <= 0 then
-		PlayerState.Notify(player, "Dig up some gold to feed your ship!", "error")
+		if not quiet then
+			PlayerState.Notify(player, "Dig up some gold to feed your ship!", "error")
+		end
 		return
 	end
 	-- Don't overfeed past max tier: cap to what's needed to hit tier 100.
@@ -1810,7 +2074,7 @@ H.Feed = function(player, fraction)
 	amount = math.min(amount, math.ceil(need / barrels))
 	profile.Gold -= amount
 	PlayerState.Progress(player, "Feed", amount)
-	PlayerState.Remotes.FX:FireClient(player, "Feed", { Amount = amount })
+	PlayerState.Remotes.FX:FireClient(player, "Feed", { Amount = amount, Quiet = quiet == true })
 	PlayerState.AddShipXP(player, amount * barrels)
 end
 
@@ -1978,8 +2242,24 @@ H.EquipPet = function(player, uid)
 		return
 	end
 	if #profile.Equipped >= PlayerState.EquipSlots(player, profile) then
-		PlayerState.Notify(player, "All pet slots are full.", "error")
-		return
+		-- Slots full: swap out the weakest equipped pet.
+		local weakestIndex, weakestMult = nil, math.huge
+		for i, eq in profile.Equipped do
+			for _, p in profile.Pets do
+				if p.Uid == eq then
+					local m = Config.Pets[p.Pet] and Config.Pets[p.Pet].Mult or 0
+					if m < weakestMult then
+						weakestIndex, weakestMult = i, m
+					end
+				end
+			end
+		end
+		if not weakestIndex then
+			-- Equipped list points at deleted pets; clean it up.
+			profile.Equipped = {}
+		else
+			table.remove(profile.Equipped, weakestIndex)
+		end
 	end
 	table.insert(profile.Equipped, uid)
 	GameService.RefreshPets(player)
@@ -2087,6 +2367,10 @@ H.Rebirth = function(player)
 	PlayerState.MarkDirty(player)
 end
 
+H.ToggleAutoFeed = function(player, on)
+	player:SetAttribute("AutoFeed", on == true)
+end
+
 H.ToggleAutoDig = function(player, on)
 	player:SetAttribute("AutoDigOn", on == true)
 end
@@ -2152,8 +2436,23 @@ function GameService.Start()
 
 	task.spawn(autoDigLoop)
 
+	-- Auto Feed (free toggle): keeps the ship growing while you dig.
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutoFeedInterval)
+			for _, player in Players:GetPlayers() do
+				local profile = DataService.Get(player)
+				if profile and player:GetAttribute("AutoFeed") and profile.Gold >= 2 and profile.Tier < Config.MaxTier then
+					H.Feed(player, 0.5, true)
+				end
+			end
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player)
 		lastDig[player] = nil
+		lastHint[player] = nil
+		combo[player] = nil
 		budget[player] = nil
 	end)
 end
@@ -2497,10 +2796,18 @@ local PlayerState = require(script.Parent.PlayerState)
 
 local ReferralService = {}
 
-local inbox = DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+local inboxOk, inbox = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+end)
+if not inboxOk then
+	inbox = nil -- unpublished place: referral rewards to other servers are skipped
+end
 local R = Config.Referral
 
 local function sendToInbox(referrerId: number, entry)
+	if not inbox then
+		return
+	end
 	task.spawn(function()
 		local ok, err = pcall(function()
 			inbox:UpdateAsync("ref_" .. referrerId, function(old)
@@ -2524,7 +2831,7 @@ end
 
 function ReferralService.ClaimInbox(player: Player)
 	local profile = DataService.Get(player)
-	if not profile then
+	if not profile or not inbox then
 		return
 	end
 	local entries = {}
@@ -3036,7 +3343,7 @@ boostLabel.Parent.Visible = false
 -- Feed buttons (bottom center)
 ----------------------------------------------------------------------
 local feedBar = UI.Frame(gui, {
-	Size = UDim2.fromOffset(420, 76),
+	Size = UDim2.fromOffset(440, 76),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -16),
 	BackgroundTransparency = 1,
@@ -3046,9 +3353,14 @@ UI.List(feedBar, 10, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
 local feedAll = UI.Button(feedBar, "FEED SHIP", C.Green, function()
 	send("Feed", 1)
 end, { Size = UDim2.fromOffset(240, 70) })
-UI.Button(feedBar, "Feed 50%", C.Blue, function()
-	send("Feed", 0.5)
-end, { Size = UDim2.fromOffset(140, 56) })
+local autoFeedOn = false
+local autoFeedBtn: TextButton
+autoFeedBtn = UI.Button(feedBar, "Auto Feed: OFF", C.Disabled, function()
+	autoFeedOn = not autoFeedOn
+	send("ToggleAutoFeed", autoFeedOn)
+	autoFeedBtn.Text = if autoFeedOn then "Auto Feed: ON" else "Auto Feed: OFF"
+	autoFeedBtn.BackgroundColor3 = if autoFeedOn then C.Blue else C.Disabled
+end, { Size = UDim2.fromOffset(160, 56) })
 
 ----------------------------------------------------------------------
 -- Toasts
@@ -3163,7 +3475,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Shovel or 1, state.EquipSlots or 0, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return
@@ -3187,7 +3499,21 @@ end
 ----------------------------------------------------------------------
 -- Panels
 ----------------------------------------------------------------------
-renderers.Upgrades = function(s)
+renderers.Shovels = function(s)
+	local current = Config.Shovels[s.Shovel] or Config.Shovels[1]
+	row("Your shovel: " .. current.Name, "x" .. current.Power .. " treasure, " .. string.format("%.2f", s.DigCooldown) .. "s per dig", nil, nil, nil, current.Color)
+	local nextShovel = Config.Shovels[(s.Shovel or 1) + 1]
+	if nextShovel then
+		row("Next: " .. nextShovel.Name, "x" .. nextShovel.Power .. " treasure and faster swings", Format.Short(nextShovel.Cost) .. " gold", C.Green, function()
+			send("BuyShovel")
+		end, nextShovel.Color, { nextShovel.Cost, "Gold" })
+		local after = Config.Shovels[(s.Shovel or 1) + 2]
+		if after then
+			row("Coming up: " .. after.Name, "x" .. after.Power .. " treasure  (" .. Format.Short(after.Cost) .. " gold)", nil, nil, nil, C.Muted)
+		end
+	else
+		row("Best shovel owned!", "You have the Celestial Shovel", nil, nil, nil, C.Gold)
+	end
 	for key, u in Config.Upgrades do
 		local level = s.Upgrades[key] or 0
 		if level >= u.Max then
@@ -3199,7 +3525,7 @@ renderers.Upgrades = function(s)
 			end, nil, { cost, "Gold" })
 		end
 	end
-	return "Shovel Upgrades", "Dig more treasure, faster."
+	return "Shovels", "Equip your shovel (press 1), then click near a red X to dig."
 end
 
 renderers.Mods = function(s)
@@ -3268,7 +3594,8 @@ renderers.Pets = function(s)
 	for _, pet in sorted do
 		local def = Config.Pets[pet.Pet]
 		local equipped = table.find(s.Equipped, pet.Uid) ~= nil
-		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" else "Equip", if equipped then C.Red else C.Green, function()
+		local full = #s.Equipped >= s.EquipSlots
+		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" elseif full then "Swap In" else "Equip", if equipped then C.Red else C.Green, function()
 			send(if equipped then "UnequipPet" else "EquipPet", pet.Uid)
 		end, Config.RarityColors[def.Rarity])
 		if not equipped then
@@ -3277,7 +3604,7 @@ renderers.Pets = function(s)
 			end, { Size = UDim2.fromOffset(70, 30), Position = UDim2.new(1, -236, 0, 16) })
 		end
 	end
-	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold."
+	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold. Swap In replaces your weakest pet."
 end
 
 renderers.Egg = function(s)
@@ -3482,7 +3809,7 @@ UI.List(menu, 5)
 local menuButtons: { [string]: TextButton } = {}
 for _, entry in {
 	{ "Shop", C.Purple },
-	{ "Upgrades", C.Blue },
+	{ "Shovels", C.Blue },
 	{ "Mods", C.Blue },
 	{ "Pets", C.Green },
 	{ "Map", C.Blue },
@@ -3520,8 +3847,11 @@ end
 -- State updates
 ----------------------------------------------------------------------
 local lastCooldown = -1
+local targetGold, shownGold, passiveText = 0, 0, ""
+local lastTierSeen = 0
 local function updateHud(s)
-	goldLabel.Text = "Gold: " .. Format.Short(s.Gold) .. "   (+" .. Format.Short(s.PassivePerSec) .. "/s)"
+	targetGold = s.Gold
+	passiveText = "   (+" .. Format.Short(s.PassivePerSec) .. "/s)"
 	gemLabel.Text = "Gems: " .. Format.Short(s.Gems)
 	shipName.Text = string.format("Tier %d: %s", s.Tier, Config.TierName(s.Tier))
 	if s.Tier >= Config.MaxTier then
@@ -3529,7 +3859,11 @@ local function updateHud(s)
 		barText.Text = "FULLY GROWN"
 	else
 		local need = Config.TierXP(s.Tier)
-		barFill.Size = UDim2.fromScale(math.clamp(s.ShipXP / need, 0, 1), 1)
+		local goal = UDim2.fromScale(math.clamp(s.ShipXP / need, 0, 1), 1)
+		if s.Tier ~= lastTierSeen then
+			barFill.Size = UDim2.fromScale(0, 1)
+		end
+		TweenService:Create(barFill, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = goal }):Play()
 		barText.Text = Format.Short(s.ShipXP) .. " / " .. Format.Short(need)
 	end
 	boostLabel.Parent.Visible = s.BoostRemaining > 0
@@ -3559,7 +3893,7 @@ local function updateHud(s)
 		if world then
 			for _, prompt in world:GetDescendants() do
 				if prompt:IsA("ProximityPrompt") and prompt.ActionText == "Dig" then
-					prompt.HoldDuration = math.max(0.2, s.DigCooldown - 0.15)
+					prompt.HoldDuration = 0
 				end
 			end
 		end
@@ -3569,6 +3903,7 @@ end
 StateRemote.OnClientEvent:Connect(function(s)
 	state = s
 	updateHud(s)
+	lastTierSeen = s.Tier
 	render(false)
 end)
 
@@ -3639,9 +3974,175 @@ local SFX = {
 	Hatch = "",
 }
 
+----------------------------------------------------------------------
+-- Juice: counting gold, coin bursts, screen shake, combo meter, confetti
+----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+
+RunService.RenderStepped:Connect(function(dt)
+	if shownGold ~= targetGold then
+		local diff = targetGold - shownGold
+		if math.abs(diff) < 1 or targetGold < shownGold then
+			shownGold = targetGold
+		else
+			shownGold += diff * math.clamp(dt * 10, 0, 1)
+		end
+	end
+	goldLabel.Text = "Gold: " .. Format.Short(shownGold) .. passiveText
+end)
+
+local function pulse(gui: GuiObject, amount: number?)
+	local sc = gui:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	sc.Parent = gui
+	sc.Scale = 1 + (amount or 0.15)
+	TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
+
+local function shake(strength: number, duration: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < duration do
+			local k = 1 - (os.clock() - t0) / duration
+			hum.CameraOffset = Vector3.new((math.random() - 0.5) * strength * k, (math.random() - 0.5) * strength * k, 0)
+			RunService.RenderStepped:Wait()
+		end
+		hum.CameraOffset = Vector3.zero
+	end)
+end
+
+-- Coins pop out of the sand and fly into the player.
+local function coinBurst(from: Vector3, count: number, color: Color3)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for i = 1, count do
+		local coin = Instance.new("Part")
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.25, 1.1, 1.1)
+		coin.Color = color
+		coin.Material = Enum.Material.Neon
+		coin.Anchored = true
+		coin.CanCollide = false
+		coin.CanQuery = false
+		coin.CanTouch = false
+		coin.CFrame = CFrame.new(from + Vector3.new(0, 1, 0))
+		coin.Parent = workspace
+		local up = from + Vector3.new((math.random() - 0.5) * 8, 5 + math.random() * 4, (math.random() - 0.5) * 8)
+		local t1 = TweenService:Create(coin, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(up) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
+		})
+		t1:Play()
+		task.delay(0.3 + i * 0.02, function()
+			local target = if root then root.Position else up + Vector3.new(0, 3, 0)
+			local t2 = TweenService:Create(coin, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				CFrame = CFrame.new(target),
+				Size = Vector3.new(0.1, 0.4, 0.4),
+			})
+			t2:Play()
+			t2.Completed:Wait()
+			coin:Destroy()
+		end)
+	end
+end
+
+-- Combo meter just above the feed buttons.
+local comboLabel = UI.Label(gui, "", {
+	Size = UDim2.fromOffset(420, 54),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -100),
+	TextColor3 = C.Gold,
+	Visible = false,
+})
+local comboScale = Instance.new("UIScale")
+comboScale.Parent = comboLabel
+local comboToken = 0
+local function showCombo(count: number, mult: number)
+	if count < 2 then
+		comboLabel.Visible = false
+		return
+	end
+	comboToken += 1
+	local my = comboToken
+	comboLabel.Visible = true
+	comboLabel.Text = string.format("COMBO x%d   +%d%%", count, math.floor((mult - 1) * 100 + 0.5))
+	comboLabel.TextColor3 = Color3.fromHSV(math.clamp(0.14 - count * 0.005, 0, 0.14), 0.9, 1)
+	comboScale.Scale = 1.35 + math.min(count, 30) * 0.01
+	TweenService:Create(comboScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.delay(Config.ComboWindow, function()
+		if my == comboToken then
+			comboLabel.Visible = false
+		end
+	end)
+end
+
+local function confetti(n: number)
+	for _ = 1, n do
+		local f = UI.Frame(gui, {
+			Size = UDim2.fromOffset(math.random(8, 14), math.random(12, 20)),
+			Position = UDim2.new(math.random(), 0, 0, -20),
+			BackgroundColor3 = Color3.fromHSV(math.random(), 0.8, 1),
+			Rotation = math.random(0, 360),
+			ZIndex = 20,
+		})
+		local tw = TweenService:Create(f, TweenInfo.new(1.2 + math.random() * 1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(f.Position.X.Scale + (math.random() - 0.5) * 0.2, 0, 1.1, 0),
+			Rotation = f.Rotation + math.random(-360, 360),
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			f:Destroy()
+		end)
+	end
+end
+
+-- Big egg wobbles before the reveal.
+local function eggReveal(color: Color3, text: string, rare: boolean)
+	local egg = UI.Frame(gui, {
+		Size = UDim2.fromOffset(140, 180),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		BackgroundColor3 = Color3.fromRGB(250, 240, 220),
+		ZIndex = 15,
+	})
+	UI.Round(egg, 70)
+	UI.Stroke(egg, 4)
+	for i = 1, 6 do
+		TweenService:Create(egg, TweenInfo.new(0.08), { Rotation = if i % 2 == 0 then -15 else 15 }):Play()
+		task.wait(0.09 + i * 0.015)
+	end
+	egg:Destroy()
+	confetti(if rare then 80 else 25)
+	if rare then
+		shake(1.2, 0.5)
+	end
+	banner(text, color, 2.5)
+end
+
 FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 	if kind == "Dig" then
-		floatText(data.Position, "+" .. Format.Short(data.Gold) .. " gold", C.Gold)
+		local label = "+" .. Format.Short(data.Gold) .. " gold"
+		local color = C.Gold
+		if data.Crit then
+			label = "CRIT! " .. label
+			color = Color3.fromRGB(255, 80, 60)
+		end
+		floatText(data.Position, label, color)
+		coinBurst(data.Position, if data.Chest then 22 elseif data.Crit then 10 else 5, C.Gold)
+		if data.Gems > 0 then
+			coinBurst(data.Position, data.Gems * 2, C.Gem)
+		end
+		pulse(goldLabel.Parent :: GuiObject, if data.Chest then 0.35 else 0.12)
+		showCombo(data.Combo or 1, data.ComboMult or 1)
+		if data.Chest then
+			shake(1.5, 0.4)
+			confetti(40)
+		elseif data.Crit then
+			shake(0.5, 0.15)
+		end
 		if data.Gems > 0 then
 			task.delay(0.25, function()
 				floatText(data.Position + Vector3.new(2, 0, 0), "+" .. data.Gems .. " gems", C.Gem)
@@ -3655,10 +4156,14 @@ FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 		end
 	elseif kind == "TierUp" then
 		banner("SHIP GREW!  Tier " .. data.Tier .. ": " .. data.Name, C.Green)
+		confetti(if data.Tier % 10 == 1 then 120 else 50)
+		shake(if data.Tier % 10 == 1 then 1.6 else 0.7, 0.45)
+		pulse(shipBox, 0.25)
 		sound(SFX.TierUp)
 	elseif kind == "Hatch" then
 		local def = Config.Pets[data.Pet]
-		banner("You hatched a " .. def.Rarity .. " " .. data.Pet .. "!", Config.RarityColors[def.Rarity])
+		local rare = def.Rarity ~= "Common" and def.Rarity ~= "Uncommon"
+		task.spawn(eggReveal, Config.RarityColors[def.Rarity], "You hatched a " .. def.Rarity .. " " .. data.Pet .. "!", rare)
 		sound(SFX.Hatch)
 	elseif kind == "OpenEgg" then
 		open("Egg", data.Egg)
@@ -3673,7 +4178,14 @@ FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 		banner("Sailing to " .. data.Island .. "...", C.Blue, 1.5)
 	elseif kind == "Rebirth" then
 		banner("REBIRTH " .. data.Rebirths .. "!", C.Gold, 3)
+		confetti(150)
+		shake(2, 0.6)
 	elseif kind == "Feed" then
+		pulse(shipBox, 0.08)
+		if data.Quiet then
+			return
+		end
+		pulse(feedAll, 0.12)
 		feedAll.Text = "FED " .. Format.Short(data.Amount) .. "!"
 		task.delay(0.8, function()
 			feedAll.Text = "FEED SHIP"
@@ -3684,7 +4196,7 @@ end)
 -- Pop-up hint for new players
 task.delay(4, function()
 	if state and state.Tier == 1 and state.Stats.Digs < 3 then
-		toast("Find the red X on the sand and hold E to dig!", "island")
+		toast("Press 1 to equip your shovel, then click a red X on the sand to dig!", "island")
 		task.wait(4)
 		toast("Then press FEED SHIP to grow your ship!", "island")
 	end
@@ -3759,6 +4271,7 @@ local function onPlayerAdded(player: Player)
 		if p then
 			GameService.TeleportToIsland(player, p.Island)
 			GameService.RefreshPets(player)
+			GameService.GiveShovel(player)
 			local head = char:FindFirstChild("Head")
 			if head and PlayerState.HasPass(player, "VIP") then
 				local tag = Instance.new("BillboardGui")

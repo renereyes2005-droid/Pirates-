@@ -28,7 +28,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local DataService = {}
 
-local store = DataStoreService:GetDataStore(Config.DataStoreName)
+-- GetDataStore errors in places that were never published, so don't let
+-- that stop the whole server. Without a store, saves are skipped (Studio only).
+local storeOk, store = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName)
+end)
+if not storeOk then
+	warn("[DataService] DataStores unavailable (publish the place and enable API access to save):", store)
+	store = nil
+end
 local profiles: { [Player]: any } = {}
 local loadFailed: { [Player]: boolean } = {}
 
@@ -39,6 +47,7 @@ local function template()
 		Tier = 1,
 		ShipXP = 0,
 		Island = 1, -- island the player is standing on
+		Shovel = 1, -- index into Config.Shovels (best owned)
 		Upgrades = { ShovelPower = 0, ShovelSpeed = 0 },
 		Mods = {} :: { [string]: number },
 		Skin = "Classic",
@@ -95,9 +104,12 @@ end
 
 function DataService.Load(player: Player)
 	local key = "u_" .. player.UserId
-	local ok, data = retry(function()
-		return store:GetAsync(key)
-	end, 4)
+	local ok, data = false, nil
+	if store then
+		ok, data = retry(function()
+			return store:GetAsync(key)
+		end, if RunService:IsStudio() then 1 else 4)
+	end
 	if not ok then
 		-- Don't let them play on a blank save that would overwrite real data.
 		loadFailed[player] = true
@@ -121,7 +133,7 @@ end
 
 function DataService.Save(player: Player): boolean
 	local profile = profiles[player]
-	if not profile or loadFailed[player] then
+	if not profile or loadFailed[player] or not store then
 		return false
 	end
 	profile.LastOnline = os.time()

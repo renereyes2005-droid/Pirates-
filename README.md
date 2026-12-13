@@ -10,7 +10,9 @@ ROLearn charts, December 2026).
 
 ## Core loop
 
-1. **Dig**: walk to a red X on the sand and hold **E** (or tap) to dig gold. Some digs
+1. **Dig**: equip your **Shovel** (press 1), walk to a red X on the sand and click
+   (or hold E) to dig gold. Buy 11 shovel tiers, from Wooden to Celestial, in the
+   Shovels menu. Some digs
    find gems, and 2% are treasure chests worth 10x.
 2. **Feed**: press **FEED SHIP**. Gold becomes ship XP; the ship grows a tier and
    earns more gold per second, even while you're offline.
@@ -24,7 +26,7 @@ ROLearn charts, December 2026).
 | System | Where |
 |---|---|
 | 100 ship tiers (10 classes x Mk I-X), growing ship model with more masts, decks and cannons | `Config.luau` (`ShipClasses`, `TierXP`), `WorldBuilder.luau` |
-| Shovel upgrades (power, speed) | `Config.Upgrades` |
+| Equippable Shovel tool with 11 tiers, plus Sharpness/Swiftness enchants | `Config.Shovels`, `Config.Upgrades`, `GameService.GiveShovel` |
 | Ship mods: Golden Sails, Treasure Cannons, Growth Barrels, Lucky Figurehead, Iron Hull, Crow's Nest | `Config.Mods` |
 | 14 ship skins (tier milestones, gems, or the Skin Pack pass) | `Config.Skins` |
 | 11 pets, 8 eggs with shown odds | `Config.Pets`, `Config.Eggs` |

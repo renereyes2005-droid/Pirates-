@@ -34,10 +34,18 @@ local PlayerState = require(script.Parent.PlayerState)
 
 local ReferralService = {}
 
-local inbox = DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+local inboxOk, inbox = pcall(function()
+	return DataStoreService:GetDataStore(Config.DataStoreName .. "_ReferralInbox")
+end)
+if not inboxOk then
+	inbox = nil -- unpublished place: referral rewards to other servers are skipped
+end
 local R = Config.Referral
 
 local function sendToInbox(referrerId: number, entry)
+	if not inbox then
+		return
+	end
 	task.spawn(function()
 		local ok, err = pcall(function()
 			inbox:UpdateAsync("ref_" .. referrerId, function(old)
@@ -61,7 +69,7 @@ end
 
 function ReferralService.ClaimInbox(player: Player)
 	local profile = DataService.Get(player)
-	if not profile then
+	if not profile or not inbox then
 		return
 	end
 	local entries = {}

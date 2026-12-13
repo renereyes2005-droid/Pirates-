@@ -104,7 +104,7 @@ boostLabel.Parent.Visible = false
 -- Feed buttons (bottom center)
 ----------------------------------------------------------------------
 local feedBar = UI.Frame(gui, {
-	Size = UDim2.fromOffset(420, 76),
+	Size = UDim2.fromOffset(440, 76),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -16),
 	BackgroundTransparency = 1,
@@ -114,9 +114,14 @@ UI.List(feedBar, 10, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
 local feedAll = UI.Button(feedBar, "FEED SHIP", C.Green, function()
 	send("Feed", 1)
 end, { Size = UDim2.fromOffset(240, 70) })
-UI.Button(feedBar, "Feed 50%", C.Blue, function()
-	send("Feed", 0.5)
-end, { Size = UDim2.fromOffset(140, 56) })
+local autoFeedOn = false
+local autoFeedBtn: TextButton
+autoFeedBtn = UI.Button(feedBar, "Auto Feed: OFF", C.Disabled, function()
+	autoFeedOn = not autoFeedOn
+	send("ToggleAutoFeed", autoFeedOn)
+	autoFeedBtn.Text = if autoFeedOn then "Auto Feed: ON" else "Auto Feed: OFF"
+	autoFeedBtn.BackgroundColor3 = if autoFeedOn then C.Blue else C.Disabled
+end, { Size = UDim2.fromOffset(160, 56) })
 
 ----------------------------------------------------------------------
 -- Toasts
@@ -231,7 +236,7 @@ local function render(force: boolean?)
 	end
 	local renderer = renderers[openPanel]
 	-- Only rebuild when the data shown changed, so buttons don't flicker.
-	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
+	local sig = openPanel .. HttpService:JSONEncode({ state.Tier, state.Shovel or 1, state.EquipSlots or 0, state.Upgrades, state.Mods, state.Skin, state.OwnedSkins, state.Pets, state.Equipped, state.Quests, state.Daily and state.Daily.CanClaim, state.Playtime and state.Playtime.Claimed, math.floor((state.Playtime and state.Playtime.Played or 0) / 5), state.Passes, state.GemItemBuys, panelArg or 0, state.HighestIsland, state.Island, state.Rebirths, if openPanel == "Shop" then math.floor(state.PassivePerSec) else 0 })
 	if sig == lastSig and not force then
 		refreshAfford()
 		return
@@ -255,7 +260,21 @@ end
 ----------------------------------------------------------------------
 -- Panels
 ----------------------------------------------------------------------
-renderers.Upgrades = function(s)
+renderers.Shovels = function(s)
+	local current = Config.Shovels[s.Shovel] or Config.Shovels[1]
+	row("Your shovel: " .. current.Name, "x" .. current.Power .. " treasure, " .. string.format("%.2f", s.DigCooldown) .. "s per dig", nil, nil, nil, current.Color)
+	local nextShovel = Config.Shovels[(s.Shovel or 1) + 1]
+	if nextShovel then
+		row("Next: " .. nextShovel.Name, "x" .. nextShovel.Power .. " treasure and faster swings", Format.Short(nextShovel.Cost) .. " gold", C.Green, function()
+			send("BuyShovel")
+		end, nextShovel.Color, { nextShovel.Cost, "Gold" })
+		local after = Config.Shovels[(s.Shovel or 1) + 2]
+		if after then
+			row("Coming up: " .. after.Name, "x" .. after.Power .. " treasure  (" .. Format.Short(after.Cost) .. " gold)", nil, nil, nil, C.Muted)
+		end
+	else
+		row("Best shovel owned!", "You have the Celestial Shovel", nil, nil, nil, C.Gold)
+	end
 	for key, u in Config.Upgrades do
 		local level = s.Upgrades[key] or 0
 		if level >= u.Max then
@@ -267,7 +286,7 @@ renderers.Upgrades = function(s)
 			end, nil, { cost, "Gold" })
 		end
 	end
-	return "Shovel Upgrades", "Dig more treasure, faster."
+	return "Shovels", "Equip your shovel (press 1), then click near a red X to dig."
 end
 
 renderers.Mods = function(s)
@@ -336,7 +355,8 @@ renderers.Pets = function(s)
 	for _, pet in sorted do
 		local def = Config.Pets[pet.Pet]
 		local equipped = table.find(s.Equipped, pet.Uid) ~= nil
-		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" else "Equip", if equipped then C.Red else C.Green, function()
+		local full = #s.Equipped >= s.EquipSlots
+		local r = row(pet.Pet, def.Rarity .. "  x" .. def.Mult, if equipped then "Unequip" elseif full then "Swap In" else "Equip", if equipped then C.Red else C.Green, function()
 			send(if equipped then "UnequipPet" else "EquipPet", pet.Uid)
 		end, Config.RarityColors[def.Rarity])
 		if not equipped then
@@ -345,7 +365,7 @@ renderers.Pets = function(s)
 			end, { Size = UDim2.fromOffset(70, 30), Position = UDim2.new(1, -236, 0, 16) })
 		end
 	end
-	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold."
+	return "Pets (" .. #s.Pets .. "/" .. Config.MaxPetInventory .. ")", "Pets boost all treasure and ship gold. Swap In replaces your weakest pet."
 end
 
 renderers.Egg = function(s)
@@ -550,7 +570,7 @@ UI.List(menu, 5)
 local menuButtons: { [string]: TextButton } = {}
 for _, entry in {
 	{ "Shop", C.Purple },
-	{ "Upgrades", C.Blue },
+	{ "Shovels", C.Blue },
 	{ "Mods", C.Blue },
 	{ "Pets", C.Green },
 	{ "Map", C.Blue },
@@ -588,8 +608,11 @@ end
 -- State updates
 ----------------------------------------------------------------------
 local lastCooldown = -1
+local targetGold, shownGold, passiveText = 0, 0, ""
+local lastTierSeen = 0
 local function updateHud(s)
-	goldLabel.Text = "Gold: " .. Format.Short(s.Gold) .. "   (+" .. Format.Short(s.PassivePerSec) .. "/s)"
+	targetGold = s.Gold
+	passiveText = "   (+" .. Format.Short(s.PassivePerSec) .. "/s)"
 	gemLabel.Text = "Gems: " .. Format.Short(s.Gems)
 	shipName.Text = string.format("Tier %d: %s", s.Tier, Config.TierName(s.Tier))
 	if s.Tier >= Config.MaxTier then
@@ -597,7 +620,11 @@ local function updateHud(s)
 		barText.Text = "FULLY GROWN"
 	else
 		local need = Config.TierXP(s.Tier)
-		barFill.Size = UDim2.fromScale(math.clamp(s.ShipXP / need, 0, 1), 1)
+		local goal = UDim2.fromScale(math.clamp(s.ShipXP / need, 0, 1), 1)
+		if s.Tier ~= lastTierSeen then
+			barFill.Size = UDim2.fromScale(0, 1)
+		end
+		TweenService:Create(barFill, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = goal }):Play()
 		barText.Text = Format.Short(s.ShipXP) .. " / " .. Format.Short(need)
 	end
 	boostLabel.Parent.Visible = s.BoostRemaining > 0
@@ -627,7 +654,7 @@ local function updateHud(s)
 		if world then
 			for _, prompt in world:GetDescendants() do
 				if prompt:IsA("ProximityPrompt") and prompt.ActionText == "Dig" then
-					prompt.HoldDuration = math.max(0.2, s.DigCooldown - 0.15)
+					prompt.HoldDuration = 0
 				end
 			end
 		end
@@ -637,6 +664,7 @@ end
 StateRemote.OnClientEvent:Connect(function(s)
 	state = s
 	updateHud(s)
+	lastTierSeen = s.Tier
 	render(false)
 end)
 
@@ -707,9 +735,175 @@ local SFX = {
 	Hatch = "",
 }
 
+----------------------------------------------------------------------
+-- Juice: counting gold, coin bursts, screen shake, combo meter, confetti
+----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+
+RunService.RenderStepped:Connect(function(dt)
+	if shownGold ~= targetGold then
+		local diff = targetGold - shownGold
+		if math.abs(diff) < 1 or targetGold < shownGold then
+			shownGold = targetGold
+		else
+			shownGold += diff * math.clamp(dt * 10, 0, 1)
+		end
+	end
+	goldLabel.Text = "Gold: " .. Format.Short(shownGold) .. passiveText
+end)
+
+local function pulse(gui: GuiObject, amount: number?)
+	local sc = gui:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	sc.Parent = gui
+	sc.Scale = 1 + (amount or 0.15)
+	TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
+
+local function shake(strength: number, duration: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < duration do
+			local k = 1 - (os.clock() - t0) / duration
+			hum.CameraOffset = Vector3.new((math.random() - 0.5) * strength * k, (math.random() - 0.5) * strength * k, 0)
+			RunService.RenderStepped:Wait()
+		end
+		hum.CameraOffset = Vector3.zero
+	end)
+end
+
+-- Coins pop out of the sand and fly into the player.
+local function coinBurst(from: Vector3, count: number, color: Color3)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for i = 1, count do
+		local coin = Instance.new("Part")
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.25, 1.1, 1.1)
+		coin.Color = color
+		coin.Material = Enum.Material.Neon
+		coin.Anchored = true
+		coin.CanCollide = false
+		coin.CanQuery = false
+		coin.CanTouch = false
+		coin.CFrame = CFrame.new(from + Vector3.new(0, 1, 0))
+		coin.Parent = workspace
+		local up = from + Vector3.new((math.random() - 0.5) * 8, 5 + math.random() * 4, (math.random() - 0.5) * 8)
+		local t1 = TweenService:Create(coin, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(up) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
+		})
+		t1:Play()
+		task.delay(0.3 + i * 0.02, function()
+			local target = if root then root.Position else up + Vector3.new(0, 3, 0)
+			local t2 = TweenService:Create(coin, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				CFrame = CFrame.new(target),
+				Size = Vector3.new(0.1, 0.4, 0.4),
+			})
+			t2:Play()
+			t2.Completed:Wait()
+			coin:Destroy()
+		end)
+	end
+end
+
+-- Combo meter just above the feed buttons.
+local comboLabel = UI.Label(gui, "", {
+	Size = UDim2.fromOffset(420, 54),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -100),
+	TextColor3 = C.Gold,
+	Visible = false,
+})
+local comboScale = Instance.new("UIScale")
+comboScale.Parent = comboLabel
+local comboToken = 0
+local function showCombo(count: number, mult: number)
+	if count < 2 then
+		comboLabel.Visible = false
+		return
+	end
+	comboToken += 1
+	local my = comboToken
+	comboLabel.Visible = true
+	comboLabel.Text = string.format("COMBO x%d   +%d%%", count, math.floor((mult - 1) * 100 + 0.5))
+	comboLabel.TextColor3 = Color3.fromHSV(math.clamp(0.14 - count * 0.005, 0, 0.14), 0.9, 1)
+	comboScale.Scale = 1.35 + math.min(count, 30) * 0.01
+	TweenService:Create(comboScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.delay(Config.ComboWindow, function()
+		if my == comboToken then
+			comboLabel.Visible = false
+		end
+	end)
+end
+
+local function confetti(n: number)
+	for _ = 1, n do
+		local f = UI.Frame(gui, {
+			Size = UDim2.fromOffset(math.random(8, 14), math.random(12, 20)),
+			Position = UDim2.new(math.random(), 0, 0, -20),
+			BackgroundColor3 = Color3.fromHSV(math.random(), 0.8, 1),
+			Rotation = math.random(0, 360),
+			ZIndex = 20,
+		})
+		local tw = TweenService:Create(f, TweenInfo.new(1.2 + math.random() * 1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(f.Position.X.Scale + (math.random() - 0.5) * 0.2, 0, 1.1, 0),
+			Rotation = f.Rotation + math.random(-360, 360),
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			f:Destroy()
+		end)
+	end
+end
+
+-- Big egg wobbles before the reveal.
+local function eggReveal(color: Color3, text: string, rare: boolean)
+	local egg = UI.Frame(gui, {
+		Size = UDim2.fromOffset(140, 180),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		BackgroundColor3 = Color3.fromRGB(250, 240, 220),
+		ZIndex = 15,
+	})
+	UI.Round(egg, 70)
+	UI.Stroke(egg, 4)
+	for i = 1, 6 do
+		TweenService:Create(egg, TweenInfo.new(0.08), { Rotation = if i % 2 == 0 then -15 else 15 }):Play()
+		task.wait(0.09 + i * 0.015)
+	end
+	egg:Destroy()
+	confetti(if rare then 80 else 25)
+	if rare then
+		shake(1.2, 0.5)
+	end
+	banner(text, color, 2.5)
+end
+
 FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 	if kind == "Dig" then
-		floatText(data.Position, "+" .. Format.Short(data.Gold) .. " gold", C.Gold)
+		local label = "+" .. Format.Short(data.Gold) .. " gold"
+		local color = C.Gold
+		if data.Crit then
+			label = "CRIT! " .. label
+			color = Color3.fromRGB(255, 80, 60)
+		end
+		floatText(data.Position, label, color)
+		coinBurst(data.Position, if data.Chest then 22 elseif data.Crit then 10 else 5, C.Gold)
+		if data.Gems > 0 then
+			coinBurst(data.Position, data.Gems * 2, C.Gem)
+		end
+		pulse(goldLabel.Parent :: GuiObject, if data.Chest then 0.35 else 0.12)
+		showCombo(data.Combo or 1, data.ComboMult or 1)
+		if data.Chest then
+			shake(1.5, 0.4)
+			confetti(40)
+		elseif data.Crit then
+			shake(0.5, 0.15)
+		end
 		if data.Gems > 0 then
 			task.delay(0.25, function()
 				floatText(data.Position + Vector3.new(2, 0, 0), "+" .. data.Gems .. " gems", C.Gem)
@@ -723,10 +917,14 @@ FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 		end
 	elseif kind == "TierUp" then
 		banner("SHIP GREW!  Tier " .. data.Tier .. ": " .. data.Name, C.Green)
+		confetti(if data.Tier % 10 == 1 then 120 else 50)
+		shake(if data.Tier % 10 == 1 then 1.6 else 0.7, 0.45)
+		pulse(shipBox, 0.25)
 		sound(SFX.TierUp)
 	elseif kind == "Hatch" then
 		local def = Config.Pets[data.Pet]
-		banner("You hatched a " .. def.Rarity .. " " .. data.Pet .. "!", Config.RarityColors[def.Rarity])
+		local rare = def.Rarity ~= "Common" and def.Rarity ~= "Uncommon"
+		task.spawn(eggReveal, Config.RarityColors[def.Rarity], "You hatched a " .. def.Rarity .. " " .. data.Pet .. "!", rare)
 		sound(SFX.Hatch)
 	elseif kind == "OpenEgg" then
 		open("Egg", data.Egg)
@@ -741,7 +939,14 @@ FXRemote.OnClientEvent:Connect(function(kind: string, data: any)
 		banner("Sailing to " .. data.Island .. "...", C.Blue, 1.5)
 	elseif kind == "Rebirth" then
 		banner("REBIRTH " .. data.Rebirths .. "!", C.Gold, 3)
+		confetti(150)
+		shake(2, 0.6)
 	elseif kind == "Feed" then
+		pulse(shipBox, 0.08)
+		if data.Quiet then
+			return
+		end
+		pulse(feedAll, 0.12)
 		feedAll.Text = "FED " .. Format.Short(data.Amount) .. "!"
 		task.delay(0.8, function()
 			feedAll.Text = "FEED SHIP"
@@ -752,7 +957,7 @@ end)
 -- Pop-up hint for new players
 task.delay(4, function()
 	if state and state.Tier == 1 and state.Stats.Digs < 3 then
-		toast("Find the red X on the sand and hold E to dig!", "island")
+		toast("Press 1 to equip your shovel, then click a red X on the sand to dig!", "island")
 		task.wait(4)
 		toast("Then press FEED SHIP to grow your ship!", "island")
 	end
